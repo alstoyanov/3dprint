@@ -1,0 +1,21 @@
+[project]
+name = "printkit"
+version = "0.1.0"
+description = "Helpers for designing and checking 3D print models for a Bambu Lab P2S"
+requires-python = ">=3.10"
+dependencies = [
+    "build123d",
+    "trimesh",
+    "matplotlib",
+    "numpy",
+    "scipy",
+    "networkx",
+    "fast-simplification",
+]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["printkit"]
