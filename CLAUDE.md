@@ -29,6 +29,43 @@ Claude designs, modifies and checks models. See README.md for layout and workflo
 Follow docs/design-guidelines.md: chamfer (not fillet) bottom edges, 45° max overhang,
 teardrop horizontal holes, load along layers, fillet vertical corners of big parts.
 
+## Slicing (printkit/slice.py)
+
+The user prints from a flash drive, so the deliverable is often a `.gcode.3mf`.
+Always slice through `printkit.slice.slice_to_3mf`, never by calling bambu-studio.exe
+with the stock preset files directly:
+
+- Bambu presets use `inherits` chains and `include` templates (the P2S start/end
+  G-code lives in the includes). The CLI ignores both: called directly it produces a
+  file with a **generic start G-code** and wrong plate temperatures. slice.py merges them.
+- slice.py refuses files whose first-layer bed/nozzle temps, plate type or start
+  G-code don't match the presets. Don't bypass that check.
+- Support placement is controlled with `enforcers=` / `blockers=` meshes (written into
+  a Bambu project 3mf by `printkit/project3mf.py`, like support painting in the GUI).
+  Bambu only supports surfaces flatter than 30° from horizontal (`support_threshold_angle`),
+  so detailed overhangs at 35–55° (a knight's nose) need an enforcer. Raising the
+  threshold instead puts supports all over carved detail.
+- Anything with a cavity open to the plate (Duplo bases) gets a blocker over the
+  cavity, verified with `supports_inside_footprint`.
+- The user checks supports in Bambu Studio's Preview tab: when they say an area lacks
+  support, measure it (which down-facing faces have support lines under them) before
+  arguing either way.
+- Report print time and weight from the slice result to the user.
+
+## Meshes from Blender / the web (printkit/repair.py)
+
+Sculpted or generated meshes are often many open, overlapping shells. Don't feed them
+to booleans or the slicer as-is: `load_any` (GLB is Y-up) → `decimate` →
+`scale_to_height` → `solidify` (voxel rebuild) → `cut_below` → `simplify`.
+After `solidify`, reduce with `simplify` (stays closed), not `decimate` (opens holes).
+
+## Duplo-compatible pieces (printkit/duplo.py)
+
+`duplo.base(nx, ny, clutch)` makes the underside of a Duplo brick. `CLUTCH` comes from
+the user's `duplo-fit-test` result (0.00 for Bambu PLA Basic, 2026-12-20). For another
+filament, suggest a re-test.
+Never put LEGO/Duplo names or logos on parts.
+
 ## Downloaded models
 
 Files go in `models/<name>/src/`. Run `python -m printkit.check` on them and report

@@ -11,6 +11,9 @@ dependencies = [
     "scipy",
     "networkx",
     "fast-simplification",
+    "manifold3d",
+    "scikit-image",
+    "shapely",
 ]
 
 [build-system]

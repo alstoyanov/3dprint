@@ -20,6 +20,9 @@ or downloaded and checked here, then sliced in Bambu Studio.
 │   ├── build.py            # export parts → out/, check, render
 │   ├── mesh.py             # mesh checks + 6-view preview PNG
 │   ├── check.py            # CLI: check any STL/3MF
+│   ├── slice.py            # CLI: slice to a print-ready .gcode.3mf (Bambu Studio CLI)
+│   ├── repair.py           # fix messy meshes (Blender/GLB): solidify, cut, merge
+│   ├── duplo.py            # Duplo-compatible base generator
 │   └── new.py              # CLI: create a model folder
 ├── docs/
 │   ├── printer-p2s.md      # specs, my setup, maintenance log
@@ -58,6 +61,22 @@ python -m printkit.new benchy --downloaded
 # copy files into models/benchy/src/
 python -m printkit.check models/benchy/src/*.stl
 ```
+
+**Get a file to print**
+
+```powershell
+python -m printkit.slice models/foo/out/foo.stl -o models/foo/out/foo.gcode.3mf [--supports]
+```
+
+Copy the `.gcode.3mf` to the printer's flash drive and start it from the printer screen.
+Defaults: P2S 0.4 nozzle, 0.20mm Standard, Bambu PLA Basic, Textured PEI plate. The
+script checks the bed/nozzle temperatures and the P2S start G-code in the result.
+
+**Chess pieces on Duplo bricks**
+
+Export the piece from Blender (GLB or STL), then see
+[models/duplo-knight](models/duplo-knight/). Calibrate the grip once with
+[models/duplo-fit-test](models/duplo-fit-test/).
 
 **Start here:** print [models/tolerance-test](models/tolerance-test/) to calibrate fit
 clearances for your printer and filament.

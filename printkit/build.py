@@ -16,7 +16,7 @@ from . import mesh
 def export(parts, model_file: str, step: bool = True, render: bool = True) -> list[mesh.Report]:
     """Write each part as out/<name>.stl (+ .step) and print a check report.
 
-    parts: a single build123d Part/Compound, or a dict of name -> part.
+    parts: a single build123d Part/Compound or trimesh.Trimesh, or a dict of name -> part.
     model_file: pass __file__ from the model script.
     """
     from build123d import export_step, export_stl
@@ -28,13 +28,18 @@ def export(parts, model_file: str, step: bool = True, render: bool = True) -> li
     if not isinstance(parts, dict):
         parts = {model_dir.name: parts}
 
+    import trimesh
+
     reports = []
     for name, part in parts.items():
         stl = out_dir / f"{name}.stl"
-        # Fine tessellation so curves come out smooth in the slicer.
-        export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
-        if step:
-            export_step(part, str(out_dir / f"{name}.step"))
+        if isinstance(part, trimesh.Trimesh):  # mesh-based model, no STEP possible
+            part.export(stl)
+        else:
+            # Fine tessellation so curves come out smooth in the slicer.
+            export_stl(part, str(stl), tolerance=0.01, angular_tolerance=0.1)
+            if step:
+                export_step(part, str(out_dir / f"{name}.step"))
         report = mesh.check(stl)
         reports.append(report)
         print(report)
