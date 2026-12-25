@@ -72,7 +72,7 @@ TONGUE_ROOM = 2.2                  # under the deck, for the detent springs to f
 D0 = A1 + TONGUE_ROOM              # deck
 DECK_T = 3.0
 D1 = D0 + DECK_T
-LABEL_H = 0.6                      # raised hole numbers on the deck
+LABEL_H = 0.6                      # raised hole numbers on the deck (v1); kept for the heights
 DIAL_GAP = 0.8                     # labels to dial
 W0 = D1 + LABEL_H + DIAL_GAP       # dial underside
 DIAL_T = 6.0
@@ -99,6 +99,9 @@ DIGIT_AT, DIGIT_H, ENGRAVE = 15.5, 7.0, 0.8   # result digits on top
 GROOVE_DEPTH, FLANK = 0.7, 40.0    # detent V-grooves underneath (flank angle from horizontal)
 GROOVE_FROM, GROOVE_TO = 12.0, 19.5
 FOOT = 0.4                         # elephant-foot step on every bed-side edge
+# Recess under the dial over the raised deck numbers. First print (2026-12): with only
+# DIAL_GAP the dials tilted on the post and dragged on the numbers.
+RELIEF_FROM, RELIEF_TO, RELIEF_DEPTH = 20.5, 35.5, 0.8
 
 # --- Carry (checked by carry_check(); see README) --------------------------------
 PIN_AT, PIN_R = 46.0, 4.0          # pin on the driving wheel
@@ -113,6 +116,18 @@ DOTS = {"ones": 1, "tens": 2, "hundreds": 3}   # dimples under each dial, to tel
 DOT_AT, DOT_R, DOT_SPACING = 10.3, 1.0, 20.0     # between the tube and the detent grooves
 
 # --- Deck and detent springs -----------------------------------------------------
+# DETENT = True: v1 deck with three spring tongues that click the dials onto each digit,
+# raised hole numbers, printed face up. DETENT = False (v2): no springs, engraved
+# numbers, printed face down so a filament change can colour them. Without the springs
+# a carried wheel stops about 4 deg short of its digit (carry_check reports it). The dial
+# grooves stay either way, so new dials also fit the v1 deck.
+DETENT = False
+LABEL_DEPTH = 1.0                  # engraved hole numbers (DETENT = False)
+# The deck prints face down; with an AMS the floor of every engraved number is printed
+# black: white up to LABEL_DEPTH, black for NUMBER_LAYERS layers, then white again.
+DECK_COLOURS = ["#FFFFFF", "#000000"]
+NUMBER_LAYERS = 3
+DECK_SOLID_LAYERS = 5              # solid white face over the black layers, no infill grid showing
 WALL = 2.5
 CORNER_R = 6.0
 EDGE_GAP = 1.0                     # sweep of moving parts to walls
@@ -352,13 +367,19 @@ def make_deck():
     for col in COLUMNS:
         c = (COL_X[col], 0.0)
         holes.append(circle(TUBE_HOLE_R, *c))
+        holes.append(circle(PEG_R + p2s.CLEARANCE_SLIDE, *polar((LEG_FROM + LEG_TO) / 2, arm_angle(col), c), 24))
+        if not DETENT:
+            continue
         slot = radial_rect(TONGUE_TIP - TONGUE_SLOT, TONGUE_ROOT, TONGUE_W + 2 * TONGUE_SLOT,
                            tongue_angle(col), c)
         holes.append(slot.difference(radial_rect(TONGUE_TIP, TONGUE_ROOT + 1, TONGUE_W,
                                                  tongue_angle(col), c)))
-        holes.append(circle(PEG_R + p2s.CLEARANCE_SLIDE, *polar((LEG_FROM + LEG_TO) / 2, arm_angle(col), c), 24))
     holes += [circle(PEG_R + p2s.CLEARANCE_SNUG, x, y, 24) for x, y in PEGS]
-    plate = chamfered(shape.difference(unary_union(holes)), D0, D1, bottom=FOOT)
+    face_down = not DETENT
+    plate = chamfered(shape.difference(unary_union(holes)), D0, D1,
+                      bottom=0.0 if face_down else FOOT, top=FOOT if face_down else 0.0)
+    if not DETENT:
+        return cut(plate, [prism(deck_labels(col), D1 - LABEL_DEPTH, D1 + 1) for col in COLUMNS])
     # Springs are thinner than the deck (cut from the top), with a V-ridge on top.
     plate = cut(plate, [prism(tongue_shape(col), D0 + TONGUE_T, D1 + 1) for col in COLUMNS])
     raised = []
@@ -370,13 +391,19 @@ def make_deck():
                             D0 + TONGUE_T - 0.01, ped_top))
         raised.append(v_prism(BUMP_FROM, BUMP_TO, tongue_angle(col), ped_top, RIDGE_H,
                               extra=0.02, origin=c))
-        labels = []
-        for n in range(1, 10):
-            x, y = polar(HOLE_AT, LAND[col] - TURN[col] * STEP * n, c)
-            labels.append(place(text_shape(str(n), LABEL_SIZE), x, y))
-        labels.append(place(text_shape(CAPTION[col], CAPTION_SIZE), c[0], CAPTION_Y))
-        raised.append(prism(unary_union(labels), D1 - 0.01, D1 + LABEL_H))
+        raised.append(prism(deck_labels(col), D1 - 0.01, D1 + LABEL_H))
     return union([plate, *raised])
+
+
+def deck_labels(col):
+    """Hole numbers 1-9 seen through the dial holes, and the column caption."""
+    c = (COL_X[col], 0.0)
+    labels = []
+    for n in range(1, 10):
+        x, y = polar(HOLE_AT, LAND[col] - TURN[col] * STEP * n, c)
+        labels.append(place(text_shape(str(n), LABEL_SIZE), x, y))
+    labels.append(place(text_shape(CAPTION[col], CAPTION_SIZE), c[0], CAPTION_Y))
+    return unary_union(labels)
 
 
 def make_dial(col):
@@ -395,8 +422,10 @@ def make_dial(col):
                for j in range(10)]
     dots = [circle(DOT_R, *polar(DOT_AT, 270 + DOT_SPACING * (i - (DOTS[col] - 1) / 2)), 24)
             for i in range(DOTS[col])]
+    relief = circle(RELIEF_TO, res=128).difference(circle(RELIEF_FROM, res=96))
     return cut(dial, [prism(unary_union(digits), W1 - ENGRAVE, W1 + 1), *grooves,
-                      prism(unary_union(dots), W0 - 1, W0 + MARK_DEPTH)])
+                      prism(unary_union(dots), W0 - 1, W0 + MARK_DEPTH),
+                      prism(relief, W0 - 1, W0 + RELIEF_DEPTH)])
 
 
 def make_gear(col):
@@ -444,7 +473,7 @@ def make_stop(col):
 
 
 # --- Checks -----------------------------------------------------------------------
-def carry_check(step=0.5, clearance=0.3, verbose=True):
+def carry_check(step=0.5, clearance=0.3, verbose=True, detent=None):
     """Sweep the ones pin past the tens star in 2D (same shapes as the parts).
 
     The star is only pushed by the pin; once past half a digit the detent pulls it
@@ -479,11 +508,26 @@ def carry_check(step=0.5, clearance=0.3, verbose=True):
             path.append((u, gs[g]))
         return path
 
+    detent = DETENT if detent is None else detent
     pushed = max(gg for _, gg in sweep(detent=False))
-    path = sweep(detent=True)
+    path = sweep(detent=detent)
     g = int(np.argmin(abs(gs - path[-1][1])))
     parked = ok[0].all() and ok[-1].all()
     contact = [u for u, gg in path if gg > 0]
+    if not detent:
+        # No spring: the carried wheel stays where the pin leaves it. In a double carry
+        # (99 + 1) the tens only turns that far, so its pin stops early: the hundreds
+        # star must still be pushed all the way by then, not left half a digit on.
+        u_stop = STEP / 2 - pushed
+        ripple = max(gg for u, gg in path if u >= u_stop)
+        if verbose:
+            print(f"carry (no detent): pin pushes the star {pushed:.1f} deg and leaves it there, "
+                  f"{STEP - pushed:.1f} deg short of a full digit; double carry reaches {ripple:.1f} deg; "
+                  f"free when parked: {'yes' if parked else 'NO'}")
+        assert pushed >= STEP - 6, "without the detent the carry stops too far short"
+        assert ripple >= pushed - 0.5, "a double carry would stop half way"
+        assert parked, "the parked pin blocks the next dial"
+        return path
     if verbose:
         print(f"carry: pin pushes the star {pushed:.1f} deg on its own (needs > {STEP / 2:.0f}), "
               f"ends at {gs[g]:.1f} deg; engaged from {contact[0]:+.1f} to "
@@ -542,6 +586,10 @@ DIALS, GEARS, STOPS = {}, {}, {}
 
 if __name__ == "__main__":
     assert TUBE_R + 0.6 <= DOT_AT - DOT_R and DOT_AT + DOT_R <= min(GROOVE_FROM, TONGUE_TIP) - 0.2, "dial dots hit the tube or the detent"
+    assert RELIEF_FROM >= max(GROOVE_TO, BUMP_TO) + 1.0, "dial relief cuts into the detent"
+    assert RELIEF_FROM + 1 < HOLE_AT - LABEL_SIZE / 2 and HOLE_AT + LABEL_SIZE / 2 < RELIEF_TO - 1, "relief misses the deck numbers"
+    assert DIAL_R - RELIEF_TO >= p2s.MIN_WALL and DIAL_T - RELIEF_DEPTH - ENGRAVE >= 2.0, "dial too thin at the relief"
+    assert DETENT or (round(LABEL_DEPTH / p2s.LAYER_HEIGHT, 6).is_integer() and DECK_SOLID_LAYERS * p2s.LAYER_HEIGHT >= LABEL_DEPTH), "deck numbers must end on a layer, under a solid face"
     assert p2s.fits_on_plate(X_MAX - X_MIN, Y_MAX - Y_MIN, STOP_TOP), "base does not fit the plate"
     assert TUBE_FLAT - BORE_R >= p2s.MIN_WALL, "dial tube too thin at the flat"
     assert PIN_DISC_R + STAR_R + ROOT_GAP <= PITCH + 1e-9
@@ -571,7 +619,7 @@ if __name__ == "__main__":
         preview += [rotated(GEARS[col], digit_angle(col, show[col]), c),
                     rotated(DIALS[col], digit_angle(col, show[col]), c)]
 
-    parts = {"base": to_print(BASE), "deck": to_print(DECK)}
+    parts = {"base": to_print(BASE), "deck": to_print(DECK, flip=not DETENT)}
     for col in COLUMNS:
         parts[f"dial-{col}"] = to_print(DIALS[col], flip=True)
         parts[f"gear-{col}"] = to_print(GEARS[col])
@@ -590,4 +638,10 @@ if __name__ == "__main__":
                   "gears": [f"gear-{col}" for col in COLUMNS],
                   "dials": [f"dial-{col}" for col in COLUMNS]}
         for plate, names in plates.items():
-            print(slice_to_3mf([out / f"{n}.stl" for n in names], out / f"{plate}.gcode.3mf"))
+            kw = {}
+            if plate == "deck" and not DETENT:
+                z_black = round(LABEL_DEPTH + p2s.LAYER_HEIGHT, 2)      # first layer roofing the numbers
+                z_white = round(z_black + NUMBER_LAYERS * p2s.LAYER_HEIGHT, 2)
+                kw = dict(colours=DECK_COLOURS, colour_changes=[(z_black, 2), (z_white, 1)],
+                          process_overrides={"bottom_shell_layers": str(DECK_SOLID_LAYERS)})
+            print(slice_to_3mf([out / f"{n}.stl" for n in names], out / f"{plate}.gcode.3mf", **kw))

@@ -13,17 +13,19 @@ from pathlib import Path
 from . import mesh
 
 
-def export(parts, model_file: str, step: bool = True, render: bool = True) -> list[mesh.Report]:
+def export(parts, model_file: str, step: bool = True, render: bool = True,
+           subdir: str = "") -> list[mesh.Report]:
     """Write each part as out/<name>.stl (+ .step) and print a check report.
 
     parts: a single build123d Part/Compound or trimesh.Trimesh, or a dict of name -> part.
     model_file: pass __file__ from the model script.
+    subdir: put the files in out/<subdir>/ instead, to keep a big model's out/ tidy.
     """
     from build123d import export_step, export_stl
 
     model_dir = Path(model_file).resolve().parent
-    out_dir = model_dir / "out"
-    out_dir.mkdir(exist_ok=True)
+    out_dir = model_dir / "out" / subdir
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     if not isinstance(parts, dict):
         parts = {model_dir.name: parts}

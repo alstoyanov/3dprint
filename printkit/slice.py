@@ -92,15 +92,19 @@ class SliceResult:
     bed_temp: int
     plate: str
     supports: bool
+    filament_changes: tuple = ()     # (z, filament number) found in the G-code
 
     def __str__(self) -> str:
-        return (
+        text = (
             f"{self.path.name}\n"
             f"  print time  {self.time}\n"
             f"  filament    {self.weight_g:.1f} g\n"
             f"  plate       {self.plate}, bed {self.bed_temp} C, nozzle {self.nozzle_temp} C\n"
             f"  supports    {'yes' if self.supports else 'no'}"
         )
+        if self.filament_changes:
+            text += "\n  AMS changes " + ", ".join(f"filament {n} from z {z:g}" for z, n in self.filament_changes)
+        return text
 
 
 def _header_value(gcode: str, key: str) -> str | None:
@@ -120,12 +124,20 @@ def slice_to_3mf(
     process_overrides: dict | None = None,
     enforcers: list | None = None,
     blockers: list | None = None,
+    colours: list[str] | None = None,
+    colour_changes: list[tuple[float, int]] | None = None,
 ) -> SliceResult:
     """Slice STLs to a print-ready .gcode.3mf and verify it.
 
     enforcers / blockers: trimesh meshes in the first STL's coordinates. Support is
     forced where an enforcer overlaps an overhang and forbidden inside a blocker,
     like support painting in Bambu Studio. Only for a single STL.
+
+    colours / colour_changes: AMS filament changes by layer, like "change filament" on
+    the layer slider. colours lists one hex colour per filament (all use the `filament`
+    preset); the print starts with filament 1, and each (z, n) switches to filament n
+    from the layer whose top is at z. Only for a single STL. The G-code is checked for
+    exactly these changes.
     """
     if not BAMBU_EXE.exists():
         raise FileNotFoundError(f"Bambu Studio not found at {BAMBU_EXE}")
@@ -137,6 +149,11 @@ def slice_to_3mf(
     machine_cfg = resolve("machine", machine)
     process_cfg = resolve("process", process)
     filament_cfg = resolve("filament", filament)
+    colours = colours or []
+    colour_changes = sorted(colour_changes or [])
+    if colour_changes and (len(colours) < 2 or any(not 1 <= n <= len(colours) for _, n in colour_changes)):
+        raise ValueError("colour_changes need a colour for every filament number used")
+    filament_cfgs = [dict(filament_cfg, filament_colour=[c]) for c in colours] or [filament_cfg]
     if supports:
         process_cfg.update({"enable_support": "1", "support_type": "tree(auto)"})
     process_cfg.update(process_overrides or {})
@@ -144,9 +161,13 @@ def slice_to_3mf(
     with tempfile.TemporaryDirectory(prefix="bbslice_") as tmp:
         tmp = Path(tmp)
         files = {}
-        for kind, cfg in (("machine", machine_cfg), ("process", process_cfg), ("filament", filament_cfg)):
+        for kind, cfg in (("machine", machine_cfg), ("process", process_cfg)):
             files[kind] = tmp / f"{kind}.json"
             files[kind].write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        filament_files = []
+        for i, cfg in enumerate(filament_cfgs, start=1):
+            filament_files.append(tmp / f"filament{i}.json")
+            filament_files[-1].write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
         common = [
             str(BAMBU_EXE),
@@ -154,17 +175,17 @@ def slice_to_3mf(
             "--orient", "0",
             "--curr-bed-type", plate,
             "--load-settings", f"{files['machine']};{files['process']}",
-            "--load-filaments", str(files["filament"]),
+            "--load-filaments", ";".join(str(f) for f in filament_files),
             "--outputdir", str(tmp),
         ]
         inputs = stls
-        if enforcers or blockers:
+        if enforcers or blockers or colour_changes:
             import trimesh
 
-            from .project3mf import write_project
+            from .project3mf import colour_changes_xml, write_project
 
             if len(stls) != 1:
-                raise ValueError("enforcers/blockers need exactly one STL")
+                raise ValueError("enforcers/blockers/colour_changes need exactly one STL")
             # Pass 1: let Bambu Studio write a project (no slicing) for its settings file.
             subprocess.run([*common, "--export-3mf", "settings.3mf", *stls],
                            capture_output=True, text=True, timeout=600, cwd=tmp)
@@ -176,7 +197,9 @@ def slice_to_3mf(
             parts = [(Path(stls[0]).stem, trimesh.load(stls[0]), "normal_part")]
             parts += [(f"enforcer-{i}", m, "support_enforcer") for i, m in enumerate(enforcers or [])]
             parts += [(f"blocker-{i}", m, "support_blocker") for i, m in enumerate(blockers or [])]
-            inputs = [str(write_project(tmp / "input.3mf", parts, project_settings, name=Path(stls[0]).stem))]
+            custom = colour_changes_xml([(z, n, colours[n - 1]) for z, n in colour_changes]) if colour_changes else None
+            inputs = [str(write_project(tmp / "input.3mf", parts, project_settings, name=Path(stls[0]).stem,
+                                        custom_gcode_per_layer=custom))]
 
         cmd = [*common, "--slice", "0", "--export-3mf", "plate.gcode.3mf", *inputs]
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, cwd=tmp)
@@ -222,14 +245,29 @@ def slice_to_3mf(
         problems.append(f"plate in file is {plate_in_file!r}, wanted {plate!r}")
     if (_header_value(gcode, "printer_model") or "") != machine_cfg.get("printer_model", "Bambu Lab P2S"):
         problems.append(f"printer model is {_header_value(gcode, 'printer_model')!r}")
+    # AMS changes actually in the G-code: T<n> commands after the start routine, with
+    # the height of the layer they come before.
+    changes, z = [], 0.0
+    for line in gcode.split("; MACHINE_START_GCODE_END", 1)[-1].splitlines():
+        if line.startswith("; Z_HEIGHT:"):
+            z = float(line.split(":")[1])
+        elif re.match(r"^T(\d{1,2})\s*$", line):
+            n = int(line[1:]) + 1
+            if not changes or changes[-1][1] != n:
+                changes.append((z, n))
+    found = [(round(cz, 2), n) for cz, n in changes if not (cz <= 0.2 + 1e-6 and n == 1)]
+    wanted = [(round(cz, 2), n) for cz, n in colour_changes]
+    if found != wanted:
+        problems.append(f"filament changes in the G-code {found}, wanted {wanted}")
     if problems:
         raise RuntimeError("Sliced file failed checks: " + "; ".join(problems) + f" ({out_3mf})")
 
     weight = _header_value(gcode, "total filament weight [g]") or "0"
     return SliceResult(
+        filament_changes=tuple(found),
         path=out_3mf,
         time=_header_value(gcode, "model printing time") or "?",
-        weight_g=float(weight.split(",")[0]),
+        weight_g=sum(float(w) for w in weight.split(",") if w.strip()),
         nozzle_temp=nozzle_temp,
         bed_temp=bed_temp,
         plate=plate_in_file,

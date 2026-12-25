@@ -4,8 +4,9 @@ A phone stands on its long side behind the box with its flash on. Three kinds of
   box            square tube, open at both ends, slot for the plate at the front
   phone-holder   back wall with a window for the LED and a channel for the phone
   plate-<name>   one picture each, dropped into the slot from above
+  plate-<story>-<page>  story pages (stories.py): story name and page dots on the tab
 
-Run:  python models/shadow-projector/model.py [projector|plates|plates-2|plates-3 ...] [--slice]
+Run:  python models/shadow-projector/model.py [projector|plates|plates-2|... |sinbad-1-4 ...] [--slice]
 Without names it builds everything. The moving plates are in bat_plate.py and animals.py.
 Units are millimetres. Parts are built directly in their print orientation.
 
@@ -23,6 +24,7 @@ from build123d import *  # noqa: F403
 from shapely.geometry import MultiPolygon, Polygon as Polygon2D, box as rect
 
 from pictures import PICTURES, SETS
+from stories import STORIES
 from printkit import p2s
 from printkit.build import export
 
@@ -40,6 +42,15 @@ PLATE_T = 1.6
 TAB_W, TAB_H = 36.0, 9.0  # grip, sticks out above the box
 TAB_R = 3.0              # tab corner radius
 NOTCH_H, NOTCH_D = 1.0, 0.8  # chamfer under the tab's top edge for a scraper (51 deg, no support)
+
+# --- Story plates: name and page number on the tab ---------------------------------
+LABEL_CAP = 4.2          # letter height (p2s.MIN_EMBOSS_TEXT is 4)
+LABEL_DEPTH = 0.6        # cut into the face that looks at the phone; leaves 1.0 mm
+LABEL_Y = 5.3            # middle of name and dots above the plate's top edge (box top is at +2.35)
+DOT_R, DOT_PITCH = 0.95, 3.2  # page number: holes through the tab, 1-4 on top, 5-8 below
+DOT_ROWS = 2.9           # between the two rows of dots
+LABEL_GAP = 3.0          # between the name and the dots
+TAB_MARGIN = 4.0         # from the marks to the tab's side edges
 
 # --- Box -------------------------------------------------------------------------
 WALL = 5 * p2s.LINE_WIDTH                    # 2.1
@@ -144,22 +155,53 @@ def make_holder():
     return holder
 
 
-def plate_shape(name):
-    """2D plate with its picture cut out; (0, 0) is the picture centre."""
-    hole = PICTURES[name]()
+def plate_shape(name, hole=None, tab_w=TAB_W, marks=None):
+    """2D plate with its picture (and any marks) cut out; (0, 0) is the picture centre."""
+    hole = PICTURES[name]() if hole is None else hole
     half = PICTURE / 2
     if not rect(-half, -half, half, half).contains(hole):
         raise ValueError(f"{name}: picture is larger than {PICTURE} mm: {hole.bounds}")
     p = PLATE / 2
     blank = rect(-p, -p, p, p).buffer(-1).buffer(1)
-    tab = rect(-TAB_W / 2, p - 5, TAB_W / 2, p + TAB_H).buffer(-TAB_R).buffer(TAB_R)
+    tab = rect(-tab_w / 2, p - 5, tab_w / 2, p + TAB_H).buffer(-TAB_R).buffer(TAB_R)
     shape = blank.union(tab).difference(hole)
+    if marks is not None:
+        shape = shape.difference(marks)
     if isinstance(shape, MultiPolygon):
         raise ValueError(f"{name}: has loose islands")
     thin = shape.difference(shape.buffer(-0.75).buffer(0.8))
     if thin.area > 1.0:
         print(f"  {name}: {thin.area:.1f} mm2 of the plate is thinner than 1.5 mm")
     return shape
+
+
+def story_marks(label, page):
+    """Tab width, page dots (2D holes) and name (2D, to cut LABEL_DEPTH deep) for a story plate."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import TextPath
+    from shapely import affinity
+    from shapely.geometry import Point
+
+    loops = [Polygon2D(q) for q in TextPath((0, 0), label, size=10, prop=FontProperties(weight="bold")).to_polygons()]
+    text = Polygon2D()
+    for q in loops:
+        text = text.symmetric_difference(q.buffer(0))
+    x0, y0, x1, y1 = text.bounds
+    k = LABEL_CAP / (y1 - y0)
+    text = affinity.scale(text, k, k, origin=(x0, y0))
+    text_w = (x1 - x0) * k
+    dots_w = 3 * DOT_PITCH + 2 * DOT_R
+    width = text_w + LABEL_GAP + dots_w
+    tab_w = max(TAB_W, round(width + 2 * TAB_MARGIN))
+    if tab_w > PLATE - 2 * TAB_R:
+        raise ValueError(f"{label}: name too long for the tab ({tab_w} mm)")
+    y = PLATE / 2 + LABEL_Y
+    left = -width / 2
+    text = affinity.translate(text, left - x0, y - LABEL_CAP / 2 - y0)
+    dx = left + text_w + LABEL_GAP + DOT_R
+    dots = [Point(dx + DOT_PITCH * (i % 4), y + DOT_ROWS / 2 - DOT_ROWS * (i // 4)).buffer(DOT_R, 24)
+            for i in range(page)]
+    return tab_w, MultiPolygon(dots) if len(dots) > 1 else dots[0], text
 
 
 def scraper_notch(tab_w=TAB_W):
@@ -180,20 +222,48 @@ def make_plate(name):
     return trimesh.boolean.difference([plate, scraper_notch()])
 
 
+def make_story_plate(story, page):
+    label, pictures = STORIES[story]
+    tab_w, dots, text = story_marks(label, page)
+    plate = trimesh.creation.extrude_polygon(
+        plate_shape(f"{story}-{page}", pictures[page - 1](), tab_w, dots), PLATE_T)
+    letters = [trimesh.creation.extrude_polygon(g, LABEL_DEPTH + 1) for g in getattr(text, "geoms", [text])]
+    letters = trimesh.util.concatenate(letters)
+    letters.apply_translation((0, 0, PLATE_T - LABEL_DEPTH))
+    return trimesh.boolean.difference([plate, scraper_notch(tab_w), letters])
+
+
+def story_sets():
+    """gcode file -> [(story, page)], four plates to a file."""
+    sets = {}
+    for story, (_, pictures) in STORIES.items():
+        n = len(pictures)
+        for a in range(1, n + 1, 4):
+            b = min(a + 3, n)
+            sets[f"{story}-{a}-{b}"] = [(story, i) for i in range(a, b + 1)]
+    return sets
+
+
 # --- Export --------------------------------------------------------------------
 if __name__ == "__main__":
     groups = {"projector": ["box", "phone-holder"]}
     groups |= {g: [f"plate-{n}" for n in names] for g, names in SETS.items()}
+    groups |= {g: [f"plate-{s}-{i}" for s, i in pages] for g, pages in story_sets().items()}
     wanted = [a for a in sys.argv[1:] if not a.startswith("-")] or list(groups)
     for g in wanted:
+        sub = ""                                   # story plates go to out/<story>/
         if g == "projector":
             parts = {"box": make_box(), "phone-holder": make_holder()}
-        else:
+        elif g in SETS:
             parts = {f"plate-{n}": make_plate(n) for n in SETS[g]}
-        export(parts, __file__)
+        else:
+            pages = story_sets()[g]
+            sub = pages[0][0]
+            parts = {f"plate-{s}-{i}": make_story_plate(s, i) for s, i in pages}
+        export(parts, __file__, subdir=sub)
 
         if "--slice" in sys.argv:
             from printkit.slice import slice_to_3mf
 
-            out = Path(__file__).resolve().parent / "out"
+            out = Path(__file__).resolve().parent / "out" / sub
             print(slice_to_3mf([out / f"{n}.stl" for n in groups[g]], out / f"{g}.gcode.3mf"))

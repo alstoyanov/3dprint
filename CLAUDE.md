@@ -45,6 +45,9 @@ with the stock preset files directly:
   Bambu only supports surfaces flatter than 30° from horizontal (`support_threshold_angle`),
   so detailed overhangs at 35–55° (a knight's nose) need an enforcer. Raising the
   threshold instead puts supports all over carved detail.
+- AMS colour changes by layer go through `colours=` / `colour_changes=` (written into the
+  project as `custom_gcode_per_layer.xml`, like "change filament" on the layer slider).
+  slice.py checks the G-code has exactly those changes. Tell the user the AMS slot mapping.
 - Anything with a cavity open to the plate (Duplo bases) gets a blocker over the
   cavity, verified with `supports_inside_footprint`.
 - The user checks supports in Bambu Studio's Preview tab: when they say an area lacks

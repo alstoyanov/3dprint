@@ -1,9 +1,9 @@
 # Shadow projector
 
-**Status:** ready for a first test print · started 2026-12-21
+**Status:** test print · back door and phone bay printed and approved 2026-12-24 · started 2026-12-21
 <!-- idea → designing → test print → done -->
 
-**Source:** parametric, `model.py`; the pictures are in `pictures.py`; the moving plates are `bat_plate.py` and `animals.py`; the phone dock is `dock.py`
+**Source:** parametric, `model.py`; the pictures are in `pictures.py`; the moving plates are `bat_plate.py` and `animals.py`; the phone dock is `dock.py`; story plates are in `stories.py`, their texts in `texts/`
 
 ## Purpose
 
@@ -77,7 +77,8 @@ off the box. Put away, everything fits in the projector: plates and phone bay in
 - A 32 mm shelf at its foot is the phone's floor (2 mm, the same height as the first holder,
   so the same flash heights work). A rail runs along the shelf's back edge, with a stop at its
   left end.
-- If the grip is too tight or too loose, change `BUMP` (0.5 mm) in `dock.py` by 0.1–0.2 mm.
+- Printed and approved with `BUMP` 0.5 mm (2026-12-24). If a different filament makes the grip
+  too tight or too loose, change `BUMP` in `dock.py` by 0.1–0.2 mm.
 - **Grip test first** (`out/grip-test.gcode.3mf`, 20 min, 12 g; same filament as the door):
   three 60 mm strips cut from the door's edge, with a plug side and a flange each, and bumps of
   0.3, 0.5 and 0.7 mm (1, 2, 3 dots on the tab). Push each onto one side wall of the box's back
@@ -97,7 +98,7 @@ top and on the right.
 - The spring is fixed at its left end; its right end slides on the back wall, so it pushes
   straight forward and the phone still slides sideways both ways. Phones 5–17 mm thick, with
   or without a case.
-- Spring force is not tested. If it pushes too weakly or too hard, change `SPRING_T`
+- Spring printed and approved as is (2026-12-24). If another filament makes it too weak or too stiff, change `SPRING_T`
   (2 lines, 0.84 mm) or `SPRING_REACH` (15 mm) in `dock.py`.
 
 **Putting it away:** take the plates out of the slot, stack them inside the box, lay the
@@ -151,6 +152,32 @@ animal's body. Seen from behind the box the knob is on the left and the animal l
 
 Rebuild and slice: `python models/shadow-projector/animals.py elephant --slice`
 
+## Story plates
+
+A story is a row of pictures you show one after another while reading the story aloud.
+`stories.py` holds the pictures; `texts/<story>.md` holds what to read for each plate, in
+Bulgarian. They are the same size as the other plates and fit the same slot and storage boxes.
+
+| Story | Plates | Text |
+|-------|--------|------|
+| Синдбад Мореплавателя (first and second voyage: the whale island, the Roc, the valley of diamonds) | `sinbad-1` … `sinbad-8` | [texts/sinbad.md](texts/sinbad.md) |
+
+The tab tells you which plate it is, without making the plate thicker:
+- **Story name** cut 0.6 mm into the tab (bold, 4.2 mm letters). It is on the side that looks at
+  the phone: when you can read the name from behind the projector, the plate is the right way
+  round and the picture is not mirrored.
+- **Page number** as holes through the tab: top row 1–4, bottom row 5–8 (page 6 = four on top,
+  two below). You can feel them in the dark.
+- The tab is wider than on the other plates (49 mm for СИНДБАД), so story plates stand out in a pile.
+  Names and dots are above the top of the box and never show on the wall.
+
+Tip: print each story in its own dark colour (black, dark blue, dark green) to sort them at a glance.
+
+New story: add its pictures to `stories.py` and an entry to `STORIES` (name for the tab,
+pictures in order, up to 8). `model.py` makes the sets of four by itself (`<story>-1-4`, `<story>-5-8`)
+and puts each story's files in its own folder, `out/<story>/`.
+The tab grows with the name; about 12 letters fit (ДЯДО И РЯПА does, ЖИТЕНАТА ПИТКА is too long: use ПИТКАТА).
+
 ## Storage boxes
 
 `storage.py` makes two open boxes with the same outer size (131.8 × 177.2 × 61.6 mm) and
@@ -196,6 +223,8 @@ between its legs.
 | `out/plates-2.gcode.3mf` | Christmas tree, snowman, owl, butterfly, 1 h 21 min, 49 g |
 | `out/plates-3.gcode.3mf` | whale, sailboat, castle, rabbit, 1 h 19 min, 49 g |
 | `out/plates-4.gcode.3mf` | fish, octopus, horse, stegosaurus, 1 h 21 min, 50 g |
+| `out/sinbad/sinbad-1-4.gcode.3mf` | Sinbad pages 1–4, 1 h 22 min, 53 g |
+| `out/sinbad/sinbad-5-8.gcode.3mf` | Sinbad pages 5–8, 1 h 22 min, 51 g |
 | `out/elephant`, `giraffe`, `dog`, `crocodile` `.gcode.3mf` | one animal each, 30–33 min, 12–14 g |
 | `out/storage-pictures.gcode.3mf` | 3 h 54 min, 178 g; any colour |
 | `out/storage-moving.gcode.3mf` | with two clips, 3 h 2 min, 155 g; any colour |
@@ -213,4 +242,5 @@ Rebuild and slice: `python models/shadow-projector/model.py --slice`
 
 | Date | Version | Result | Notes |
 |------|---------|--------|-------|
+| 2026-12-24 | `phone-dock` (back door + phone bay) | works, no changes needed | `BUMP` 0.5 mm and the spring kept as designed |
 | before 2026-12-23 | `plates` | dinosaur printed badly | details not recorded; it also looks too much like the horse, so `plates-4` has a stegosaurus instead |

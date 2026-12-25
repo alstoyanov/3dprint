@@ -39,12 +39,15 @@ def write_project(
     parts: list[tuple[str, trimesh.Trimesh, str]],
     project_settings: bytes,
     name: str = "model",
+    custom_gcode_per_layer: str | None = None,
 ) -> Path:
     """parts: (name, mesh, subtype). The first part must be a normal_part.
 
     project_settings: a Metadata/project_settings.config from a Bambu Studio export.
     Bambu Studio crashes loading a project 3mf without one, and the file has many
     more keys than the presets, so take it from Bambu rather than building it.
+    custom_gcode_per_layer: Metadata/custom_gcode_per_layer.xml (filament changes at
+    layer heights, as the GUI's layer slider makes them); see colour_changes_xml().
     """
     if not parts or parts[0][2] != "normal_part":
         raise ValueError("First part must be the model itself (normal_part)")
@@ -113,4 +116,23 @@ def write_project(
         z.writestr("3D/Objects/object_1.model", sub_model)
         z.writestr("Metadata/model_settings.config", settings)
         z.writestr("Metadata/project_settings.config", project_settings)
+        if custom_gcode_per_layer:
+            z.writestr("Metadata/custom_gcode_per_layer.xml", custom_gcode_per_layer)
     return path
+
+
+def colour_changes_xml(changes: list[tuple[float, int, str]]) -> str:
+    """Filament changes for plate 1: (layer top z in mm, filament number from 1, colour).
+
+    Written the way Bambu Studio stores a "change filament" on the layer slider with an
+    AMS: a tool change (type 2) in MultiAsSingle mode, applied from the layer whose top
+    is at z.
+    """
+    layers = "".join(
+        f'<layer top_z="{z:g}" type="2" extruder="{n}" color="{colour}" extra="" gcode="tool_change"/>\n'
+        for z, n, colour in sorted(changes)
+    )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n<plate>\n'
+        f'<plate_info id="1"/>\n{layers}<mode value="MultiAsSingle"/>\n</plate>\n</custom_gcodes_per_layer>\n'
+    )
