@@ -1,0 +1,164 @@
+# Spirograph mini
+
+**Status:** ready for the pen gauge and case test prints · started 2026-12-26
+<!-- idea → designing → test print → done -->
+
+**Source:** parametric, `model.py` (rings, wheels) and `case.py` (box, board); `preview.py` rolls
+every wheel round every ring, puts the case together to check it, and draws it all
+
+## Purpose
+
+A drawing machine for the kids (4 and 7): slide a sheet of paper into the board, click a ring on top,
+put a wheel inside and a pen in a hole, and push the wheel round. The pattern closes only when the wheel's
+and the ring's START arrows meet again, which is the least common multiple of their teeth.
+
+The A5 version of [spirograph](../spirograph/), at 70 %: same tooth counts and patterns, but
+none of the parts are interchangeable. Everything packs into one flat case,
+174 × 166 × 22 mm. The lid is the drawing board.
+
+| Part | Size | What it is |
+|------|------|------------|
+| `ring-round-96` | 154.5 mm square | big round ring |
+| `ring-round-72` | 154.5 mm square | small round ring, easiest for small hands |
+| `ring-oval-100` | 154.5 mm square | oval ring, lying diagonally in its plate |
+| `case-box` | 174 × 166 × 19 mm | pockets for all the wheels, room for two rings on top |
+| `case-board` | 166 × 163 × 6 mm | drawing board and sliding lid, holds one ring |
+| `wheel-pencil-24, 30, 36, 40, 45, 52` | 36–76 mm | spiral of small numbered holes; 1 is nearest the edge |
+| `wheel-chunky-24, 36, 48, 60` | 36–87 mm | rows of big holes: marker, crayon, chunky crayon (24 has no chunky crayon hole) |
+| `case-test` | 76 × 76 mm | one clip, one ring corner and one rail end, to test the fits |
+| `pen-gauge` | 125 × 47 mm | hole sizes 3–14 mm, to try your pens |
+
+Every wheel fits every ring. The number on a part is its number of teeth.
+
+## Requirements and measurements
+
+The pens have **not been measured**; these are assumed sizes.
+
+| Hole | Size | Meant for | In `model.py` |
+|------|------|-----------|---------------|
+| pencil | 3 mm | sharpened pencil, ballpoint, gel pen | `PENCIL_D` |
+| marker | 7 mm, wide countersink | nose of a washable marker | `MARKER_D` |
+| crayon | 9 mm | normal 8 mm crayon | `CRAYON_D` |
+| chunky | 12 mm | chunky crayon, about 11 mm | `CHUNKY_D` |
+
+Paper: A5, 148 mm wide between guides 149 mm apart, short edge first. It sticks out about
+24 mm at the front and back. The patterns are at most about 125 mm across (oval: about
+146 × 110 mm, diagonal). An A4 sheet cut in half is two sheets of A5.
+
+## Test prints first
+
+**Pens:** print `out/pen-gauge.gcode.3mf`. It is as thick as a wheel. For each pen find the
+smallest hole where the tip still draws and the pen doesn't jam. If that differs from the
+table above, change the size in `model.py` and run `python models/spirograph-mini/model.py --slice`.
+
+**Case:** print `out/case-test.gcode.3mf`, three pieces cut out of the real parts. Press the
+ring corner down onto the board piece: it should rest on the clip, then click down flat. Slide
+the board piece's edge into the rail piece: it should run easily and not lift out.
+
+| Result | Change in `case.py` |
+|--------|---------------------|
+| Click too hard | `BUMP` 0.8 → 0.6 |
+| Doesn't click or hold | `BUMP` 0.8 → 1.0 |
+| Rail too tight | `RAIL_GAP` 0.3 → 0.4 |
+| Lid won't click shut, or slides open (only seen on the real box) | `RIDGE_H` 0.8 → 0.6 or 1.0 |
+
+The box and board take 3.5 hours, so do this before printing them.
+
+## How to use
+
+1. Pull the board out of the box, towards the front.
+2. Lay a ring on the board without pressing: it rests on the clips, 2 mm up.
+3. Slide an A5 sheet in under the ring from the front, between the guide ribs.
+4. Press the ring down next to the four clips until it clicks. The sheet is now held.
+5. Put a wheel in with its arrow at the ring's arrow and the pen in a hole. Push gently
+   **outwards**, against the ring, and go round until the two arrows meet again.
+6. Same wheel, next hole, other colour: the patterns nest.
+
+To change the ring or paper, push the ring up from below through the notch in the board.
+
+Pencils and ballpoints show the print lines of the board through thin paper. Put two or
+three spare sheets under the drawing.
+
+**For the 4-year-old:** wheel 24 or 48 in the big ring, 24 or 36 in the small one. These
+close after a single lap (24 makes a square or a triangle).
+
+## Packing up
+
+1. Wheels go in pairs into the pocket with their numbers, the smaller one first. The finger
+   holes at the edge are for getting them out.
+2. Two rings on top, the third stays clicked into the board.
+3. Slide the board in from the front until it clicks.
+
+The pens don't fit inside. The top ring's plate is the top of the closed case.
+
+## The maths
+
+- Teeth until it closes = least common multiple (LCM) of ring and wheel.
+- Points = LCM ÷ wheel. Laps = LCM ÷ ring.
+
+Example: ring 96, wheel 36. LCM = 288, so 288 ÷ 36 = 8 points in 288 ÷ 96 = 3 laps.
+
+Points (laps):
+
+| Wheel | Round 96 | Round 72 | Oval 100 |
+|-------|----------|----------|----------|
+| 24 | 4 (1) | 3 (1) | 25 (6) |
+| 30 | 16 (5) | 12 (5) | 10 (3) |
+| 36 | 8 (3) | 2 (1) | 25 (9) |
+| 40 | 12 (5) | 9 (5) | 5 (2) |
+| 45 | 32 (15) | 8 (5) | 20 (9) |
+| 48 | 2 (1) | 3 (2) | 25 (12) |
+| 52 | 24 (13) | 18 (13) | 25 (13) |
+| 60 | 8 (5) | 6 (5) | 5 (3) |
+
+Things to try: guess the points before drawing. Why is 45 so much slower than 48? A wheel
+half the size of its ring (48 in 96, 36 in 72) draws a plain ellipse, and the nearer the
+hole is to the edge, the closer that gets to a straight line.
+
+`out/patterns.png` shows all 24 combinations.
+
+## Design decisions
+
+- 2026-12-26: made because the A4 version was too big (user).
+- Same tooth counts as the A4 version, teeth module 1.4 instead of 2 (4.4 mm apart). Wheels
+  and rings are 1 mm thinner (3 and 4 mm). The holes keep their size because the pens do, so
+  each wheel has fewer of them.
+- The ring teeth are cut by rolling all the wheels round the inside, so the oval works
+  with the same wheels. Side play is 0.4 mm along the pitch line (`BACKLASH`).
+- The clips push down as well as in, so the ring presses on the paper. The clip grooves and
+  the lid's rails are 45° slopes, printed without support.
+- The board's spring clips are thinner (1.26 mm) because they are shorter.
+- Rings are 1 mm higher than the wheels, so a wheel doesn't climb over the ring.
+
+| If | Change in `model.py` |
+|----|----------------------|
+| Wheels bind | `BACKLASH` 0.4 → 0.6 (reprint wheels and rings) |
+| Wheels rattle or slip | `BACKLASH` 0.4 → 0.25 |
+
+## Print settings
+
+| Setting | Value |
+|---------|-------|
+| Filament | Bambu PLA Basic; rings and wheels in different colours look good |
+| Plate | Textured PEI |
+| Process | 0.20mm Standard @BBL P2S |
+| Walls / infill | preset defaults |
+| Supports | **none**. The overhang warning is only the 0.2 mm steps of the chamfers and 45° slopes, and 2.6 mm wide slots under the board |
+| Orientation | as modelled, numbers up |
+
+| File in `out/` | Time (with startup) | Weight |
+|------|---------------------|--------|
+| `pen-gauge.gcode.3mf` | 24m (31m) | 13 g |
+| `case-test.gcode.3mf` | 17m (24m) | 11 g |
+| `case-box.gcode.3mf` | 2h 18m (2h 25m) | 104 g |
+| `case-board.gcode.3mf` | 1h 9m (1h 17m) | 58 g |
+| `ring-round-72.gcode.3mf` | 58m (1h 5m) | 42 g |
+| `ring-round-96.gcode.3mf` | 46m (53m) | 27 g |
+| `ring-oval-100.gcode.3mf` | 45m (52m) | 25 g |
+| `plate-wheels.gcode.3mf` (all 10 wheels) | 2h 22m (2h 29m) | 62 g |
+
+## Print log
+
+| Date | Version | Result | Notes |
+|------|---------|--------|-------|
+|      |         |        |       |

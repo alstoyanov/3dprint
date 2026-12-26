@@ -12,10 +12,12 @@ numbers, so "turn until it stops" always works.
 
 Parts (all print without supports, in the orientation they are exported):
   base              floor, walls, axle posts
-  deck              fixed plate with the hole numbers and three detent springs
-  dial-<col>        finger dial with the result digits, and a keyed tube underneath
+  deck              fixed plate with the engraved hole numbers (flat, printed face down)
+  dial-<col>        finger dial with the result digits, ten scallops in its rim, and a
+                    keyed tube underneath
   gear-<col>        carry wheel under the deck, keyed onto the dial's tube
-  stop-<col>        finger stop: pressed onto the post, with a leg into the deck
+  stop-<col>        finger stop: pressed onto the post, with a leg into the deck and a
+                    blade spring whose nose clicks into the dial's scallops (the detent)
   assembly-preview  everything assembled showing 123 (for looking at, not printing)
 
 Run:  python models/gear-calculator/model.py [--no-slice] [--no-check]
@@ -112,6 +114,9 @@ ROOT_GAP = 1.5                     # pin disc to star tips
 PIN_DISC_R = PITCH - STAR_R - ROOT_GAP
 HUNDREDS_HUB_R = 14.0              # keeps the hundreds star down at layer B
 MARK_SIZE, MARK_DEPTH = 6.0, 0.6   # column value engraved on top of each carry wheel
+# The ones gear overhangs the outer ring of the tens pin disc (in plan, from r 33.5 out).
+# A step down on top of that ring keeps them from rubbing: VGAP + GEAR_RELIEF_DEPTH apart.
+GEAR_RELIEF_FROM, GEAR_RELIEF_DEPTH = 33.0, 1.2
 DOTS = {"ones": 1, "tens": 2, "hundreds": 3}   # dimples under each dial, to tell them apart
 DOT_AT, DOT_R, DOT_SPACING = 10.3, 1.0, 20.0     # between the tube and the detent grooves
 
@@ -120,9 +125,23 @@ DOT_AT, DOT_R, DOT_SPACING = 10.3, 1.0, 20.0     # between the tube and the dete
 # raised hole numbers, printed face up. DETENT = False (v2): no springs, engraved
 # numbers, printed face down so a filament change can colour them. Without the springs
 # a carried wheel stops about 4 deg short of its digit (carry_check reports it). The dial
-# grooves stay either way, so new dials also fit the v1 deck.
+# grooves for the deck springs are only cut when DETENT is on.
+# v2 (no springs, 2026-12-25) failed: without the detent, carried wheels drifted, jammed
+# when the next carry came, overshot a digit, and were dragged along by the ones gear.
+# v3 (springs back, 2026-12-25) stuck a lot: the V-ridge and grooves are 40 deg slopes,
+# printed as layer staircases that catch on each other, and the spring tilted the dial up
+# against the stop. v4 keeps the flat v2 deck and moves the detent to the stops (RIM_DETENT).
 DETENT = False
 LABEL_DEPTH = 1.0                  # engraved hole numbers (DETENT = False)
+# v3 spring deck: its top surface is this much below D1, so the raised numbers end at D1
+# and dials without the recess still clear them by DIAL_GAP + LABEL_H. D1 stays the
+# reference for every other height (dials, stops, posts are unchanged).
+DECK_TOP_DROP = 0.6
+# Spring deck numbers: engraved LABEL_DEPTH into the top (True) or raised on the lowered
+# surface (False). Engraved, the deck still prints face up; with an AMS the last
+# NUMBER_LAYERS layers under the numbers' floor print black, the face above white.
+ENGRAVED = True
+LABEL_NUDGE = 3.0                  # deg: numbers next to a spring slot move this far away
 # The deck prints face down; with an AMS the floor of every engraved number is printed
 # black: white up to LABEL_DEPTH, black for NUMBER_LAYERS layers, then white again.
 DECK_COLOURS = ["#FFFFFF", "#000000"]
@@ -154,6 +173,22 @@ STOP_LIFT = 0.6                    # arm clears the dial top; only the hub touch
 FORK_TO, FORK_GAP, FORK_W = 21.0, 10.0, 2.0   # frame around the result digit (north)
 READ_AT = 90.0                     # result is read at the north side of each dial
 
+# --- Rim detent (v4) ----------------------------------------------------------------
+# A blade spring on each stop presses a round nose into ten scallops in the dial's rim,
+# beyond the stop where fingers don't go. The blade bends sideways and the nose slides
+# along the layer lines of vertical walls, so nothing scrapes across layer steps, and it
+# pushes the dial sideways instead of clamping it against the stop. rim_check() works out
+# the force: it must pull a carried dial home from where the pin leaves it (4 deg short).
+RIM_DETENT = True
+SCALLOP_DEPTH, SCALLOP_HALF = 2.0, 9.0   # raised-cosine scallop: depth, half-width (deg)
+NOSE_R = 2.0
+NOSE_PRELOAD = 0.3                 # nose presses this far into a scallop
+BLADE_IN, BLADE_T = 38.2, 0.9      # blade inner radius and thickness (2 lines)
+BLADE_GAP = 0.6                    # blade bottom above the deck
+NOSE_CHAMFER = 0.8                 # lead-in at the nose bottom, for pressing the stop on
+PLA_E, PLA_MU = 3000.0, 0.25       # MPa along the printed lines; PLA on PLA friction
+MIN_RIM_WALL = 1.5                 # dial rim between a scallop and a finger hole
+
 # --- Derived layout --------------------------------------------------------------
 SWEEP = PIN_AT + PIN_R             # outer radius of a pin disc's sweep
 X_MAX = COL_X["ones"] + SWEEP + EDGE_GAP + WALL
@@ -184,6 +219,52 @@ def pin_angle(col):
 def digit_angle(col, d):
     """World rotation of a column's wheel at digit d (wheel frame = world at 0)."""
     return TURN[col] * STEP * d
+
+
+# --- Rim detent geometry ------------------------------------------------------------
+def nose_angle(col):
+    """World angle of the stop's detent nose: one digit beyond the stop arm. Like the arm
+    it sits half way between two finger holes, so it meets the scallops between holes."""
+    return arm_angle(col) + TURN[col] * STEP
+
+
+def rim_r(deg):
+    """Dial rim radius `deg` from a scallop centre (scallops every STEP)."""
+    d = (np.asarray(deg, float) + STEP / 2) % STEP - STEP / 2
+    dip = np.where(abs(d) < SCALLOP_HALF, (1 + np.cos(np.pi * d / SCALLOP_HALF)) / 2, 0.0)
+    return DIAL_R - SCALLOP_DEPTH * dip
+
+
+def dial_rim(col):
+    """Dial outline (wheel frame) with the scallops half way between the finger holes."""
+    th = np.arange(0.0, 360.0, 0.25)
+    r = rim_r(th - (LAND[col] + STEP / 2))
+    t = np.radians(th)
+    return Polygon(np.column_stack([r * np.cos(t), r * np.sin(t)]))
+
+
+def nose_seat(phi):
+    """Radius of the nose centre resting on the rim, with the dial phi deg off a digit."""
+    t = np.radians(np.arange(-25.0, 25.0, 0.02))
+    r = rim_r(np.degrees(t) - phi)
+    x, y = r * np.cos(t), r * np.sin(t)
+    m = abs(y) < NOSE_R
+    return float(np.max(x[m] + np.sqrt(NOSE_R ** 2 - y[m] ** 2)))
+
+
+def nose_at():
+    """Radius of the nose centre with the blade relaxed."""
+    return nose_seat(0.0) - NOSE_PRELOAD
+
+
+def blade_spring():
+    """Blade stiffness (N/mm) at the nose, as a straight cantilever of the arc's length."""
+    r_mid = BLADE_IN + BLADE_T / 2
+    root = math.degrees((LEG_W / 2) / r_mid)
+    length = math.radians(STEP - root) * r_mid
+    height = STOP_TOP - (D1 + BLADE_GAP)
+    k = 3 * PLA_E * (height * BLADE_T ** 3 / 12) / length ** 3
+    return k, length, height
 
 
 # --- 2D helpers ------------------------------------------------------------------
@@ -376,7 +457,8 @@ def make_deck():
                                                  tongue_angle(col), c)))
     holes += [circle(PEG_R + p2s.CLEARANCE_SNUG, x, y, 24) for x, y in PEGS]
     face_down = not DETENT
-    plate = chamfered(shape.difference(unary_union(holes)), D0, D1,
+    top = D1 if face_down or ENGRAVED else D1 - DECK_TOP_DROP
+    plate = chamfered(shape.difference(unary_union(holes)), D0, top,
                       bottom=0.0 if face_down else FOOT, top=FOOT if face_down else 0.0)
     if not DETENT:
         return cut(plate, [prism(deck_labels(col), D1 - LABEL_DEPTH, D1 + 1) for col in COLUMNS])
@@ -391,8 +473,12 @@ def make_deck():
                             D0 + TONGUE_T - 0.01, ped_top))
         raised.append(v_prism(BUMP_FROM, BUMP_TO, tongue_angle(col), ped_top, RIDGE_H,
                               extra=0.02, origin=c))
-        raised.append(prism(deck_labels(col), D1 - 0.01, D1 + LABEL_H))
-    return union([plate, *raised])
+        if not ENGRAVED:
+            raised.append(prism(deck_labels(col), top - 0.01, top + LABEL_H))
+    deck = union([plate, *raised])
+    if ENGRAVED:
+        deck = cut(deck, [prism(deck_labels(col), D1 - LABEL_DEPTH, D1 + 1) for col in COLUMNS])
+    return deck
 
 
 def deck_labels(col):
@@ -400,7 +486,12 @@ def deck_labels(col):
     c = (COL_X[col], 0.0)
     labels = []
     for n in range(1, 10):
-        x, y = polar(HOLE_AT, LAND[col] - TURN[col] * STEP * n, c)
+        a = LAND[col] - TURN[col] * STEP * n
+        if DETENT:      # the two numbers either side of the spring move away from its slot
+            off = (a - tongue_angle(col) + 180) % 360 - 180
+            if abs(off) < STEP * 0.75:
+                a += LABEL_NUDGE if off > 0 else -LABEL_NUDGE
+        x, y = polar(HOLE_AT, a, c)
         labels.append(place(text_shape(str(n), LABEL_SIZE), x, y))
     labels.append(place(text_shape(CAPTION[col], CAPTION_SIZE), c[0], CAPTION_Y))
     return unary_union(labels)
@@ -409,7 +500,8 @@ def deck_labels(col):
 def make_dial(col):
     """Dial in its wheel frame (digit 0), centred on X=Y=0."""
     holes = [circle(HOLE_D / 2, *polar(HOLE_AT, LAND[col] + STEP * j), 48) for j in range(10)]
-    face = circle(DIAL_R, res=128).difference(unary_union(holes + [circle(BORE_R)]))
+    rim = dial_rim(col) if RIM_DETENT else circle(DIAL_R, res=128)
+    face = rim.difference(unary_union(holes + [circle(BORE_R)]))
     dial = chamfered(face, W0, W1, top=FOOT)          # printed face down
     tube_bottom = (A0 if col == "ones" else B0) + TUBE_END_GAP
     tube = d_shape(TUBE_R, TUBE_FLAT, KEY_ANGLE).difference(circle(BORE_R))
@@ -419,13 +511,14 @@ def make_dial(col):
         a = READ_AT - TURN[col] * STEP * d
         digits.append(place(text_shape(str(d), DIGIT_H), *polar(DIGIT_AT, a), a - 90))
     grooves = [v_prism(GROOVE_FROM, GROOVE_TO, tongue_angle(col) + STEP * j, W0, GROOVE_DEPTH)
-               for j in range(10)]
+               for j in range(10)] if DETENT else []      # for the deck springs (v1, v3)
     dots = [circle(DOT_R, *polar(DOT_AT, 270 + DOT_SPACING * (i - (DOTS[col] - 1) / 2)), 24)
             for i in range(DOTS[col])]
     relief = circle(RELIEF_TO, res=128).difference(circle(RELIEF_FROM, res=96))
+    raised_numbers = DETENT and not ENGRAVED
     return cut(dial, [prism(unary_union(digits), W1 - ENGRAVE, W1 + 1), *grooves,
                       prism(unary_union(dots), W0 - 1, W0 + MARK_DEPTH),
-                      prism(relief, W0 - 1, W0 + RELIEF_DEPTH)])
+                      prism(relief, W0 - 1, W0 + RELIEF_DEPTH) if raised_numbers else None])
 
 
 def make_gear(col):
@@ -439,6 +532,8 @@ def make_gear(col):
     elif col == "tens":
         disc = chamfered(pin_disc(pin_angle(col)).difference(bore), B0, B1, bottom=FOOT)
         gear = union([disc, prism(star().difference(bore), B1 - 0.01, A1)])
+        ring = circle(PIN_AT + PIN_R + 2, res=128).difference(circle(GEAR_RELIEF_FROM, res=128))
+        gear = cut(gear, [prism(ring, B1 - GEAR_RELIEF_DEPTH, B1 + 0.005)])
         mark_z, mark_r, mark_a = A1, 18.0, pin_angle(col) + 180
     else:
         st = chamfered(star().difference(bore), B0, B1, bottom=FOOT)
@@ -448,8 +543,10 @@ def make_gear(col):
     return cut(gear, [prism(mark, mark_z - MARK_DEPTH, mark_z + 1)])
 
 
-def make_stop(col):
-    """Finger stop in world position (it does not turn). Printed upside down."""
+def make_stop(col, nose_back=0.0):
+    """Finger stop in world position (it does not turn). Printed upside down.
+    With RIM_DETENT it carries the blade spring; nose_back pulls the nose out that far
+    (for the interference check, where it would otherwise press into the scallop)."""
     c = (COL_X[col], 0.0)
     arm = arm_angle(col)
     landing = unary_union([circle(HOLE_D / 2 + 0.2, *polar(HOLE_AT, a, c), 48)
@@ -469,11 +566,70 @@ def make_stop(col):
         prism(leg, D1, slab_bottom + 0.01),
         prism(peg, D1 - PEG_H, D1 + 0.01),
     ])
+    if RIM_DETENT:
+        stop = union([stop, blade(col, nose_back)])
     return cut(stop, [prism(circle(STOP_HOLE_R, *c, 48), W1 - 1, STOP_HOLE_TOP)])
 
 
+def blade(col, nose_back=0.0):
+    """Blade spring from the stop's leg round to the nose, full height from just above the
+    deck to the stop's top (the bed side when printed), so every layer is anchored to the
+    leg and nothing overhangs. The nose is a round lug with a lead-in at the bottom."""
+    c = (COL_X[col], 0.0)
+    arm, a1 = arm_angle(col), nose_angle(col)
+    leg = radial_rect(LEG_FROM, LEG_TO, LEG_W, arm, c)
+    lo, hi = sorted((arm, a1))
+    t = np.radians(np.linspace(lo, hi, 96))
+    r0, r1 = BLADE_IN, BLADE_IN + BLADE_T
+    ring = np.vstack([np.column_stack([r0 * np.cos(t), r0 * np.sin(t)]),
+                      np.column_stack([r1 * np.cos(t[::-1]), r1 * np.sin(t[::-1])])])
+    strip = affinity.translate(Polygon(ring), *c)
+    root = unary_union([leg, strip]).buffer(1.0, 16).buffer(-1.0, 16)    # filleted root
+    strip = root.difference(leg.buffer(-0.01, join_style=2))
+    z0 = D1 + BLADE_GAP
+    r_nose = nose_at() + nose_back
+    nose = unary_union([circle(NOSE_R, *polar(r_nose, a1, c), 48),
+                        radial_rect(r_nose, r1, 2 * NOSE_R, a1, c)])
+    return union([prism(strip, z0, STOP_TOP),
+                  chamfered(nose, z0, STOP_TOP, bottom=NOSE_CHAMFER)])
+
+
 # --- Checks -----------------------------------------------------------------------
-def carry_check(step=0.5, clearance=0.3, verbose=True, detent=None):
+def rim_check(verbose=True):
+    """Rim detent forces, the dial phi deg off a digit (nose, blade and scallop as built).
+
+    Torque from the blade's energy; sliding friction at the nose and at the post resists
+    every motion. Returns (dead, capture): from dead to capture deg off a digit the blade
+    turns the dial home on its own. Also returns the peak torque to click past a digit."""
+    k, length, height = blade_spring()
+    rest = nose_at()
+    phis = np.arange(0.0, STEP / 2 + 1e-6, 0.1)
+    push = np.array([nose_seat(p) for p in phis]) - rest              # blade deflection
+    force = k * push
+    torque = np.gradient(0.5 * k * push ** 2, np.radians(phis))     # N mm, back towards the digit
+    normal = np.hypot(force, torque / DIAL_R)
+    friction = PLA_MU * normal * DIAL_R + PLA_MU * force * POST_R
+    home = torque - friction
+    climb = float((abs(torque) + friction).max())
+    assert (home > 0).any(), "rim detent never pulls the dial home"
+    i = int(np.argmax(home > 0))
+    j = i
+    while j + 1 < len(phis) and home[j + 1] > 0:
+        j += 1
+    dead, capture = float(phis[i]), float(phis[j])
+    stress = 3 * PLA_E * BLADE_T * push.max() / (2 * length ** 2)
+    if verbose:
+        print(f"rim detent: blade {BLADE_T} x {height:.1f} x {length:.1f} mm, {k:.2f} N/mm, "
+              f"{force.min():.2f}-{force.max():.2f} N on the rim, {stress:.0f} MPa at full bend; "
+              f"pulls the dial home from {dead:.1f} to {capture:.1f} deg off a digit; "
+              f"{climb:.0f} N mm to click past (v3 deck springs about 65)")
+    assert dead <= 1.5, "dial can rest too far off a digit"
+    assert climb <= 40, "rim detent too stiff"
+    assert stress <= 25, "blade bent too hard for PLA"
+    return dead, capture
+
+
+def carry_check(step=0.5, clearance=0.3, verbose=True, detent=None, capture=None):
     """Sweep the ones pin past the tens star in 2D (same shapes as the parts).
 
     The star is only pushed by the pin; once past half a digit the detent pulls it
@@ -508,8 +664,10 @@ def carry_check(step=0.5, clearance=0.3, verbose=True, detent=None):
             path.append((u, gs[g]))
         return path
 
-    detent = DETENT if detent is None else detent
+    detent = (DETENT or RIM_DETENT) if detent is None else detent
     pushed = max(gg for _, gg in sweep(detent=False))
+    if capture is not None:
+        assert STEP - pushed <= capture - 1.5, "the rim detent can't pull a carried dial home"
     path = sweep(detent=detent)
     g = int(np.argmin(abs(gs - path[-1][1])))
     parked = ok[0].all() and ok[-1].all()
@@ -549,7 +707,7 @@ def interference_check(states):
             c = (COL_X[col], 0.0)
             moving[f"gear-{col}"] = rotated(GEARS[col], digit_angle(col, d), c)
             moving[f"dial-{col}"] = rotated(DIALS[col], digit_angle(col, d), c)
-        parts = {**static, **moving, **{f"stop-{c}": STOPS[c] for c in COLUMNS}}
+        parts = {**static, **moving, **{f"stop-{c}": CHECK_STOPS[c] for c in COLUMNS}}
         names = list(parts)
         for i, a in enumerate(names):
             for b in names[i + 1:]:
@@ -582,7 +740,7 @@ def to_print(mesh, flip=False):
 
 
 BASE = DECK = None
-DIALS, GEARS, STOPS = {}, {}, {}
+DIALS, GEARS, STOPS, CHECK_STOPS = {}, {}, {}, {}
 
 if __name__ == "__main__":
     assert TUBE_R + 0.6 <= DOT_AT - DOT_R and DOT_AT + DOT_R <= min(GROOVE_FROM, TONGUE_TIP) - 0.2, "dial dots hit the tube or the detent"
@@ -590,6 +748,23 @@ if __name__ == "__main__":
     assert RELIEF_FROM + 1 < HOLE_AT - LABEL_SIZE / 2 and HOLE_AT + LABEL_SIZE / 2 < RELIEF_TO - 1, "relief misses the deck numbers"
     assert DIAL_R - RELIEF_TO >= p2s.MIN_WALL and DIAL_T - RELIEF_DEPTH - ENGRAVE >= 2.0, "dial too thin at the relief"
     assert DETENT or (round(LABEL_DEPTH / p2s.LAYER_HEIGHT, 6).is_integer() and DECK_SOLID_LAYERS * p2s.LAYER_HEIGHT >= LABEL_DEPTH), "deck numbers must end on a layer, under a solid face"
+    assert STAR_R + 0.5 <= GEAR_RELIEF_FROM <= PITCH - PIN_DISC_R - 0.5, "gear relief must clear the star and cover the overlap"
+    assert LAYER - GEAR_RELIEF_DEPTH >= 4.5, "tens pin too short for the hundreds star"
+    assert not (DETENT and ENGRAVED) or not any(
+        deck_labels(col).buffer(1.0).intersects(tongue_shape(col).buffer(TONGUE_SLOT)) for col in COLUMNS), \
+        "an engraved number runs into a spring slot"
+    assert not (DETENT and ENGRAVED) or DECK_SOLID_LAYERS * p2s.LAYER_HEIGHT >= LABEL_DEPTH, "white face too thin over the black layers"
+    assert not DETENT or ENGRAVED or (DECK_T - DECK_TOP_DROP >= TONGUE_T + 0.4 and PEG_H - DECK_TOP_DROP >= 1.5), "lowered deck too thin for the springs or stop pegs"
+    if RIM_DETENT:
+        assert BLADE_T >= p2s.MIN_WALL, "blade too thin to print"
+        assert BLADE_IN - DIAL_R >= 1.0, "blade rubs the dial rim"
+        for col in COLUMNS:
+            holes = unary_union([circle(HOLE_D / 2, *polar(HOLE_AT, LAND[col] + STEP * j), 48)
+                                 for j in range(10)])
+            assert dial_rim(col).exterior.distance(holes) >= MIN_RIM_WALL, "scallop too close to a finger hole"
+            assert (nose_angle(col) - LAND[col] - STEP / 2) % STEP < 1e-9, "nose misses the scallops"
+            (x0, y0, _), (x1, y1, _) = blade(col).bounds
+            assert outline().buffer(-1.0).contains(box(x0, y0, x1, y1)), "blade sticks out past the deck"
     assert p2s.fits_on_plate(X_MAX - X_MIN, Y_MAX - Y_MIN, STOP_TOP), "base does not fit the plate"
     assert TUBE_FLAT - BORE_R >= p2s.MIN_WALL, "dial tube too thin at the flat"
     assert PIN_DISC_R + STAR_R + ROOT_GAP <= PITCH + 1e-9
@@ -599,7 +774,8 @@ if __name__ == "__main__":
     print(f"footprint {X_MAX - X_MIN:.1f} x {Y_MAX - Y_MIN:.1f} mm, height {STOP_TOP:.1f} mm")
 
     if "--no-check" not in sys.argv:
-        carry_check()
+        capture = rim_check()[1] if RIM_DETENT else None
+        carry_check(capture=capture)
 
     BASE, DECK = make_base(), make_deck()
     for col in COLUMNS:
@@ -608,6 +784,8 @@ if __name__ == "__main__":
         GEARS[col] = make_gear(col)
         GEARS[col].apply_translation([COL_X[col], 0, 0])
         STOPS[col] = make_stop(col)
+        # nose pulled clear of the scallop it presses into (by NOSE_PRELOAD) at every digit
+        CHECK_STOPS[col] = make_stop(col, nose_back=NOSE_PRELOAD + 0.05) if RIM_DETENT else STOPS[col]
 
     if "--no-check" not in sys.argv:
         interference_check([(0, 0, 0), (9, 9, 9), (1, 2, 3), (5, 5, 5), (8, 7, 4), (6, 4, 6)])
@@ -636,10 +814,21 @@ if __name__ == "__main__":
         plates = {"base": ["base"], "deck": ["deck"],
                   "hands": [f"stop-{col}" for col in COLUMNS],
                   "gears": [f"gear-{col}" for col in COLUMNS],
-                  "dials": [f"dial-{col}" for col in COLUMNS]}
+                  "gear-tens": ["gear-tens"],          # to replace just the tens gear (v3 relief)
+                  "dials": [f"dial-{col}" for col in COLUMNS],
+                  "dial-tens": ["dial-tens"], "stop-tens": ["stop-tens"]}   # v4 test pair
         for plate, names in plates.items():
             kw = {}
-            if plate == "deck" and not DETENT:
+            if plate == "deck" and DETENT and ENGRAVED:   # face up: black floors under a white face
+                z_floor = round(DECK_T - LABEL_DEPTH, 2)          # top of the layer the numbers stand on
+                z_black = round(z_floor - (NUMBER_LAYERS - 1) * p2s.LAYER_HEIGHT, 2)
+                kw = dict(colours=DECK_COLOURS,
+                          colour_changes=[(z_black, 2), (round(z_floor + p2s.LAYER_HEIGHT, 2), 1)],
+                          process_overrides={"top_shell_layers": str(DECK_SOLID_LAYERS)})
+            elif plate == "deck" and DETENT:          # face up: black from the first layer above the deck
+                kw = dict(colours=DECK_COLOURS,
+                          colour_changes=[(round(DECK_T - DECK_TOP_DROP + p2s.LAYER_HEIGHT, 2), 2)])
+            elif plate == "deck":
                 z_black = round(LABEL_DEPTH + p2s.LAYER_HEIGHT, 2)      # first layer roofing the numbers
                 z_white = round(z_black + NUMBER_LAYERS * p2s.LAYER_HEIGHT, 2)
                 kw = dict(colours=DECK_COLOURS, colour_changes=[(z_black, 2), (z_white, 1)],
