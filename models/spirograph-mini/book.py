@@ -1,13 +1,15 @@
-"""Book of pictures to draw with the mini spirograph and its irregular add-on.
+"""Two books of pictures to draw with the mini spirograph and its irregular add-on.
 
-Run:  python models/spirograph-mini/book.py [en|bg] [title ...]     (after model.py and irregular.py)
-Writes both languages, or the one named. The files into out/book/; the Bulgarian ones end in -bg:
+Run:  python models/spirograph-mini/book.py [1|2] [en|bg] [title ...]     (after model.py and irregular.py)
+Writes both books in both languages, or those named. The files into out/book/; the second book's are
+called shapes-book-2 and so on, the Bulgarian ones end in -bg:
     shapes-book.pdf      single A5 pages in reading order, for printing on both sides and wire binding
     shapes-book-a4.pdf   the same as A4 landscape sheets with two facing pages, to fold
     shapes-cover.pdf     front and back cover with 3 mm to cut off all round, for a print shop
     pages/               pictures of all double pages
 With (English) titles: only those double pages, to look at. The pictures are in book_pictures.py,
-the stories beside them in book_stories.py, the Bulgarian texts in book_bulgarian.py; everything else is the same in both languages.
+the stories beside them in book_stories.py, the Bulgarian texts in book_bulgarian.py, and book2_... for
+the second book; everything else is the same in both languages.
 
 Every picture has two facing pages: left the finished picture, right the ring with a little
 story, the wheels and the steps. Picture and wheels are at real size, drawn from the exported parts.
@@ -35,13 +37,15 @@ from matplotlib.textpath import TextPath
 from shapely import affinity
 from shapely.geometry import LineString, Point
 
+import book2_pictures
+import book2_stories
+import book_pictures
+import book_stories
 import irregular as I
 import irregular_preview as V
 import model as M
 import preview as P
 from book_bulgarian import translate as bulgarian
-from book_pictures import PICTURES
-from book_stories import STORIES
 
 OUT = Path(__file__).resolve().parent / "out"
 W, H, MARGIN = 148.0, 210.0, 10.0       # one A5 page
@@ -60,8 +64,31 @@ BODY = next(f for f in ("Segoe UI", "DejaVu Sans") if f in FONTS)
 TITLE_BG = next(f for f in ("Segoe UI Black", "Segoe UI", "DejaVu Sans") if f in FONTS)  # has Cyrillic
 plt.rcParams.update({"font.family": BODY, "pdf.fonttype": 42, "figure.max_open_warning": 0})
 
-NAME = "The Shapes Book"
-SUBTITLE = "60 pictures to draw with rings and wheels"
+
+
+@dataclass(frozen=True)
+class Book:
+    name: str
+    subtitle: str
+    end: str                # of the file names
+    dark: str               # colour of the cover
+    pictures: dict
+    stories: dict
+    front: tuple            # lines on the cover: (wheel, hole, colour, start), in the big round ring
+    back: tuple             # small pictures on the back: (ring, wheel, hole)
+
+
+BOOKS = {
+    1: Book("The Shapes Book", "60 pictures to draw with rings and wheels", "", DARK, book_pictures.PICTURES, book_stories.STORIES,
+            ((("round", 52), 2, "#5db7e8", 0), (("round", 30), 1, "#ffffff", 0), (("round", 30), 4, "#f79a1e", 0)),
+            (("round-72", ("oval", 40), 1), ("oval-100", ("round", 45), 1), ("square", ("oval", 40), 4),
+             ("triangle", ("oval", 30), 3), ("peanut", ("round", 45), 7), ("round-96", ("egg", 40), 4))),
+    2: Book("The Shapes Book 2", "60 more pictures to draw with rings and wheels", "-2", "#43254f",
+            book2_pictures.PICTURES, book2_stories.STORIES,
+            ((("round", 36), 1, "#5db7e8", 0), (("round", 36), 1, "#ffffff", 4), (("round", 36), 1, "#f79a1e", 8)),
+            (("round-72", ("egg", 40), 2), ("oval-100", ("triangle", 30), 1), ("square", ("round", 36), 1),
+             ("triangle", ("round", 40), 1), ("peanut", ("oval", 30), 2), ("round-96", ("triangle", 40), 1))),
+}
 RING_NAMES = {"round-96": "Big round ring", "round-72": "Small round ring", "oval-100": "Oval ring",
               "square": "Rounded square ring", "triangle": "Rounded triangle ring", "peanut": "Peanut ring"}
 SHAPES = {"o": "oval", "t": "triangle", "s": "square", "e": "egg"}
@@ -72,7 +99,7 @@ FIRST_PAGE = 8                          # of the pictures; even, so it is a left
 class Picture:
     title: str
     ring: str
-    steps: list              # ((shape, teeth), hole number, colour)
+    steps: list              # ((shape, teeth), hole number, colour, teeth from the arrow to the start)
     note: str = ""
     page: int = 0
 
@@ -90,9 +117,9 @@ class Picture:
         return 1 + (self.laps > 12) + (self.laps > 16)
 
 
-def read_pictures():
+def read_pictures(number=1):
     found = []
-    for ring, text in PICTURES.items():
+    for ring, text in BOOKS[number].pictures.items():
         group = []
         for row in text.strip().splitlines():
             title, recipe, *note = (q.strip() for q in row.split("|"))
@@ -105,15 +132,19 @@ def read_pictures():
                 assert ring in M.RINGS or wheel[1] <= I.MAX_WHEEL[ring], f"{title}: wheel too big for the ring"
                 for q in used.split(","):
                     hole, colour = q.split()
+                    hole, _, start = hole.partition("+")
                     assert 1 <= int(hole) <= len(holes(wheel)) and colour in COLOURS, f"{title}: {q}"
-                    steps.append((wheel, int(hole), colour))
-            assert len(steps) <= 4 and len({c for *_, c in steps}) == len(steps), title
+                    # The other wheels have only been checked in the other rings starting at the arrow.
+                    assert not start or wheel[0] == "round" or ring.startswith("round"), f"{title}: {q}"
+                    steps.append((wheel, int(hole), colour, int(start or 0)))
+            assert len(steps) <= 4 and len({c for _, _, c, _ in steps}) == len(steps), title
+            assert steps[0][3] == 0 and max(s[3] for s in steps) <= 24, title
             group.append(Picture(title, ring, steps, *note))
         assert len(group) == 10, ring
         if ring in M.RINGS:
             assert sum(p.sets == (1,) for p in group) == 5, ring
         found += sorted(group, key=lambda p: (p.sets != (1,), p.laps))    # easy ones first
-    assert len({p.title for p in found}) == 60 and {p.title for p in found} == set(STORIES)
+    assert len({p.title for p in found}) == 60 and {p.title for p in found} == set(BOOKS[number].stories)
     for i, p in enumerate(found):
         p.page = FIRST_PAGE + 2 * i
     return found
@@ -122,11 +153,12 @@ def read_pictures():
 # --- Language --------------------------------------------------------------------------
 LANGUAGES = {"en": "", "bg": "-bg"}     # name: end of the file names
 language = "en"
+book = BOOKS[1]
 
 
-def use(name):
-    global language
-    language = name
+def use(name, number=1):
+    global language, book
+    language, book = name, BOOKS[number]
 
 
 def tr(text):
@@ -155,9 +187,9 @@ def holes(wheel):
 
 
 @lru_cache
-def line(ring, wheel, hole):
+def line(ring, wheel, hole, start=0):
     """The pattern as it lies on the sheet."""
-    return in_plate(ring, *V.pattern(key(ring), wheel, holes(wheel)[hole - 1]).T)
+    return in_plate(ring, *V.pattern(key(ring), wheel, holes(wheel)[hole - 1], start).T)
 
 
 @lru_cache
@@ -212,14 +244,29 @@ def lw(mm):
 
 
 def draw(ax, x, y, scale, ring, steps, width=PEN):
-    for wheel, hole, colour in steps:
-        px, py = line(ring, wheel, hole)
+    for wheel, hole, colour, start in steps:
+        px, py = line(ring, wheel, hole, start)
         ax.plot(x + scale * px, y + scale * py, color=COLOURS[colour], lw=lw(width), solid_joinstyle="round")
 
 
 def badge(ax, x, y, s, colour, r=4.0):
     ax.add_patch(plt.Circle((x, y), r, fc=COLOURS.get(colour, colour), ec="none", zorder=5))
     write(ax, x, y - 0.1, str(s), 12 * r / 4, "white", TITLE, ha="center", zorder=6)
+
+
+def pie(ax, x, y, r, colours, z=5):
+    """A disc with one slice per colour: these pens all use this hole."""
+    a = 360 / len(colours)
+    for i, c in enumerate(colours):
+        ax.add_patch(matplotlib.patches.Wedge((x, y), r, 90 - (i + 1) * a, 90 - i * a, fc=COLOURS[c], ec="none", zorder=z))
+
+
+def start_tag(ax, x, y, start, size=8.0):
+    """+8: start 8 teeth after the arrow."""
+    w, h = 0.8 * size, 0.46 * size
+    ax.add_patch(matplotlib.patches.FancyBboxPatch((x - w / 2 + 1, y - h / 2 + 1), w - 2, h - 2, boxstyle="round,pad=1",
+                                                   fc=INK, ec="white", lw=0.6, zorder=7))
+    write(ax, x, y - 0.1, f"+{start}", size, "white", weight="bold", ha="center", zorder=8)
 
 
 def star(ax, x, y, r, on):
@@ -259,8 +306,9 @@ def left_page(ax, pic):
     write(ax, W / 2, 17, "This picture is as big as yours will be.", 8.5, GREY, ha="center")
 
 
-def ring_picture(ax, ring, step, x0, y0, size):
-    """The ring as it lies in the board, with the wheel at START and the two arrows circled."""
+def ring_picture(ax, ring, step, x0, y0, size, later=()):
+    """The ring as it lies in the board, with the wheel at START and the two arrows circled.
+    later: the steps that start somewhere else; their places are marked on the ring."""
     k = size / M.PLATE
     centre = (x0 + size / 2, y0 + size / 2)
 
@@ -270,7 +318,7 @@ def ring_picture(ax, ring, step, x0, y0, size):
     body, engraved = ring_face(ring)
     P.fill(ax, put(body), fc="#d5dce3", ec="#8997a5", lw=0.4)
     P.fill(ax, put(engraved), fc=INK, ec="none")
-    wheel, hole, colour = step
+    wheel, hole, colour, _ = step
     track = V.track_of(key(ring))
     c, f = V.roll(track, V.curve(wheel), np.array(0.0))
     turn, c = float(f) + math.radians(M.RING_ANGLE), in_plate(ring, *c)
@@ -281,14 +329,28 @@ def ring_picture(ax, ring, step, x0, y0, size):
     # Point at the two arrows.
     tip = put(Point(in_plate(ring, track.at(0.0)[0][0] + 1.5, 0.0)))
     ax.add_patch(plt.Circle((tip.x, tip.y), 4.0, fc="none", ec=COLOURS["red"], lw=1.6, zorder=6))
+    last = None
+    for start, colour in sorted({s[3]: s[2] for s in later if s[3]}.items()):
+        p, d = track.at(start * M.PITCH)
+        p, d = put(Point(in_plate(ring, *p))), float(d) + math.radians(M.RING_ANGLE)
+        out, side = np.array([math.sin(d), -math.cos(d)]), np.array([math.cos(d), math.sin(d)])
+        p = np.array([p.x, p.y])
+        ax.fill(*np.transpose([p + 0.5 * out, p + 3.2 * out + 1.4 * side, p + 3.2 * out - 1.4 * side]),
+                fc=COLOURS[colour], ec="white", lw=0.5, zorder=6)
+        # Two marks close together: the second number moves aside, not up to the edge of the page.
+        tag = p + 5.0 * out
+        if last is not None:
+            tag = tag + max(0.0, 5.7 - np.linalg.norm(tag - last)) * side
+        start_tag(ax, *tag, start, 6.5)
+        last = tag
     return tip
 
 
 def ring_panel(ax, pic, y0, size):
-    ring_picture(ax, pic.ring, pic.steps[0], MARGIN, y0, size)
+    ring_picture(ax, pic.ring, pic.steps[0], MARGIN, y0, size, pic.steps)
     x = MARGIN + size + 7
     heading(ax, x, y0 + size - 3, RING_NAMES[pic.ring] + f"  {ring_teeth(pic.ring)}")
-    story = STORIES[pic.title][list(LANGUAGES).index(language)]
+    story = book.stories[pic.title][list(LANGUAGES).index(language)]
     lines = paragraph(ax, x, y0 + size - 9.5, story, 11, W - MARGIN - x - 1.5)
     assert lines <= 7, f"{pic.title}: story has {lines} lines"
 
@@ -357,28 +419,38 @@ def wheels_panel(ax, pic, y0, y1):
         body, engraved = wheel_face(w)
         P.fill(ax, affinity.translate(body, *placed[-1][1:]), fc=WHEEL, ec=WHEEL_EDGE, lw=0.6)
         P.fill(ax, affinity.translate(engraved, *placed[-1][1:]), fc="#8a5a1c", ec="none")
-    used = tuple((wheels.index(w), h) for w, h, _ in pic.steps)
+    pens = {}                       # several pens may use the same hole
+    for w, h, c, _ in pic.steps:
+        pens.setdefault((wheels.index(w), h), []).append(c)
+    used = tuple(pens)
     cost, spots = place_labels(tuple(placed), used, 1.0, W - 4.0, y0 - 1, y1 + 1)
     assert cost < 100, f"{pic.title}: hole labels are in each other's way ({cost:.0f})"
-    for (i, h), (_, _, c), (bx, by) in zip(used, pic.steps, spots):
+    for ((i, h), colours), (bx, by) in zip(pens.items(), spots):
+        c = colours[0]
         w, x, y = placed[i]
         _, hx, hy = holes(w)[h - 1]
         px, py = x + hx, y + hy
-        for colour, width, z in (("white", 2.6, 3), (COLOURS[c], 1.3, 4)):
+        shade = COLOURS[c] if len(colours) == 1 else INK
+        for colour, width, z in (("white", 2.6, 3), (shade, 1.3, 4)):
             ax.plot([px, bx], [py, by], color=colour, lw=width, zorder=z)
-        ax.add_patch(plt.Circle((px, py), 2.5, fc="white", ec=COLOURS[c], lw=1.4, zorder=5))
+        ax.add_patch(plt.Circle((px, py), 2.5, fc="white", ec=shade, lw=1.4, zorder=5))
         ax.add_patch(plt.Circle((px, py), M.PENCIL_D / 2, fc=COLOURS[c], ec="none", zorder=5))
-        badge(ax, bx, by, h, c)
+        if len(colours) == 1:
+            badge(ax, bx, by, h, c)
+        else:
+            pie(ax, px, py, M.PENCIL_D / 2, colours, 6)
+            pie(ax, bx, by, 4.6, colours)
+            badge(ax, bx, by, h, INK, 2.9)
 
 
 def steps_panel(ax, pic, y0, y1):
     """One card per step: the picture so far, then pen, wheel and hole."""
     n, gap = len(pic.steps), 3.0
-    reach = 2 * max(np.abs(line(pic.ring, *s[:2])).max() for s in pic.steps) + 1
+    reach = 2 * max(np.abs(line(pic.ring, *s[:2], s[3])).max() for s in pic.steps) + 1
     reach = max(reach, 100)              # small pictures stay small
     w = min((W - 2 * MARGIN - (n - 1) * gap) / n, 40.0)
     x = W / 2 - (n * w + (n - 1) * gap) / 2
-    for i, (wheel, hole, colour) in enumerate(pic.steps):
+    for i, (wheel, hole, colour, start) in enumerate(pic.steps):
         ax.add_patch(matplotlib.patches.FancyBboxPatch((x + 1.5, y0 + 1.5), w - 3, y1 - y0 - 3,
                                                        boxstyle="round,pad=1.5", fc=PALE, ec="none"))
         texts = [colour, f"{wheel[0]} {wheel[1]}", f"hole {hole}, {laps(pic.ring, wheel)} lap{'s' * (laps(pic.ring, wheel) > 1)}"]
@@ -387,11 +459,13 @@ def steps_panel(ax, pic, y0, y1):
         mid = (x + w / 2, y1 - 3 - size / 2)
         k = size / reach
         for past in pic.steps[:i]:
-            px, py = line(pic.ring, *past[:2])
+            px, py = line(pic.ring, *past[:2], past[3])
             ax.plot(mid[0] + k * px, mid[1] + k * py, color="#b9c2cb", lw=0.45)
         draw(ax, *mid, k, pic.ring, [pic.steps[i]], 0.27)
         write(ax, x + 3, y1 - 5, str(i + 1), 13, INK, TITLE)
-        badge(ax, x + 6.5, y0 + 10, hole, colour, 3.6)
+        badge(ax, x + 6.5, y0 + (12.2 if start else 10), hole, colour, 3.6)
+        if start:
+            start_tag(ax, x + 6.5, y0 + 5.4, start)
         left, first, step = x + 11.6, y0 + (15.6 if split else 14.2), 3.6 if split else 4.2
         write(ax, left, first, colour, 7.6 if split else 8.5, COLOURS[colour], weight="bold")
         write(ax, left, first - step, texts[1], 8)
@@ -413,21 +487,20 @@ def right_page(ax, pic):
 
 # --- The other pages --------------------------------------------------------------------
 def cover_art(ax, dark=True):
-    for wheel, hole, c in ((("round", 52), 2, "#5db7e8"), (("round", 30), 1, "#ffffff"), (("round", 30), 4, "#f79a1e")):
-        x, y = line("round-96", wheel, hole)
+    for wheel, hole, c, start in book.front:
+        x, y = line("round-96", wheel, hole, start)
         ax.plot(W / 2 + x, 96 + y, color=c, lw=1.6)
 
 
 def cover(ax):
-    write(ax, W / 2, 190, NAME, 25, "white", TITLE, ha="center")
-    write(ax, W / 2, 177, SUBTITLE, 10.5, "#c9d3dc", ha="center")
+    write(ax, W / 2, 190, book.name, 25, "white", TITLE, ha="center")
+    write(ax, W / 2, 177, book.subtitle, 10.5, "#c9d3dc", ha="center")
     cover_art(ax)
 
 
 def back_cover(ax):
-    for i, (ring, wheel, hole, c) in enumerate((("round-72", ("oval", 40), 1, "#5db7e8"), ("oval-100", ("round", 45), 1, "#ffffff"),
-                                               ("square", ("oval", 40), 4, "#f79a1e"), ("triangle", ("oval", 30), 3, "#5db7e8"),
-                                               ("peanut", ("round", 45), 7, "#ffffff"), ("round-96", ("egg", 40), 4, "#f79a1e"))):
+    for i, (ring, wheel, hole) in enumerate(book.back):
+        c = ("#5db7e8", "#ffffff", "#f79a1e")[i % 3]
         x, y = line(ring, wheel, hole)
         ax.plot(W / 2 + (-1, 1)[i % 2] * 28 + 0.36 * x, 160 - 56 * (i // 2) + 0.36 * y, color=c, lw=1.0)
 
@@ -482,6 +555,7 @@ def steps_text(ax, items, y, step=20.0):
 
 
 def how_page(ax):
+    further = book is BOOKS[2]              # some lines start further along
     write(ax, MARGIN, 196, "How to draw", 22, INK, TITLE)
     steps_text(ax, [
         ("Ring", "Lay a ring on the board. Don't press yet."),
@@ -489,15 +563,24 @@ def how_page(ax):
         ("Click", "Press the ring down next to the four clips until it clicks. It holds the paper."),
         ("Wheel", "Put the wheel inside, its arrow at the ring's arrow."),
         ("Pen", "Put the pen in the hole. Push gently outwards and roll the wheel round the ring."),
-        ("Stop", "The line is finished when the two arrows meet again."),
-        ("Next colour", "Leave the ring and the paper where they are. Take the next pen, hole or wheel\nand start at the arrows again."),
+        ("Stop", "The line is finished when the wheel is back where it started, arrow and all." if further else
+         "The line is finished when the two arrows meet again."),
+        ("Next colour", "Leave the ring and the paper where they are. Take the next pen, hole or wheel\nand start at the arrows again"
+         + (", or at the + number (see below)." if further else ".")),
     ], 182, 15.0)
     size = 38
-    tip = ring_picture(ax, "round-96", (("round", 40), 1, "red"), MARGIN, 35, size)
+    tip = ring_picture(ax, "round-96", (("round", 40), 1, "red", 0), MARGIN, 35, size,
+                       ((None, None, "blue", 8),) if further else ())
     x = MARGIN + size + 9
     ax.plot([tip.x + 4.0, x - 1.5], [tip.y, 63], color=COLOURS["red"], lw=1.2)
-    write(ax, x, 63, "This is the start: the two arrows together.", 10)
-    write(ax, x, 52, "On every page a red circle shows you\nthis place.", 10)
+    if further:
+        write(ax, x, 63, "Red circle: the start, the two arrows together.", 9.5)
+        write(ax, x, 55.5, "New: start further along", 10.5, INK, TITLE)
+        write(ax, x, 52, "+8 means: count 8 teeth of the ring, from its\narrow up and to the left. Put the wheel's arrow\n"
+                         "in the gap after the last one.", 9.5, va="top", linespacing=1.3)
+    else:
+        write(ax, x, 63, "This is the start: the two arrows together.", 10)
+        write(ax, x, 52, "On every page a red circle shows you\nthis place.", 10)
     write(ax, MARGIN, 28, "Good to know", 10.5, INK, TITLE)
     write(ax, MARGIN, 24, "Two or three spare sheets under your drawing make the lines smoother.\n"
                             "If the wheel slips, put its teeth back where the line stopped and go on.\n"
@@ -521,6 +604,9 @@ def read_page(ax):
     heading(ax, MARGIN, 94, "Which hole?")
     badge(ax, MARGIN + 4, 83, 4, "blue")
     write(ax, MARGIN + 34, 83, "The number is the hole, the colour is the pen. Of course\nyou can use any colours you like!", 10)
+    if book is BOOKS[2]:
+        start_tag(ax, MARGIN + 4, 74.5, 8)
+        write(ax, MARGIN + 34, 74.5, "Start 8 teeth further along (page 4).", 10)
     heading(ax, MARGIN, 66, "Why does it take so many laps?")
     write(ax, MARGIN, 60, "The number on a ring or a wheel tells you how many teeth it has. The line is finished\n"
                           "when the wheel and the ring are both back at their first tooth.\n\n"
@@ -562,13 +648,13 @@ def own_page(ax):
 
 def all_pages(pictures):
     """[(draw function, background)] in reading order; the first is page 1."""
-    rings = list(PICTURES)
-    pages = [(cover, DARK), (parts_page(1), "white"), (parts_page(2), "white"), (how_page, "white"), (read_page, "white"),
+    rings = list(book.pictures)
+    pages = [(cover, book.dark), (parts_page(1), "white"), (parts_page(2), "white"), (how_page, "white"), (read_page, "white"),
              (index_page(pictures, rings[:3]), "white"), (index_page(pictures, rings[3:]), "white")]
     assert len(pages) == FIRST_PAGE - 1
     for pic in pictures:
         pages += [(lambda ax, p=pic: left_page(ax, p), "white"), (lambda ax, p=pic: right_page(ax, p), "white")]
-    return pages + [(own_page, "white"), (own_page, "white"), (back_cover, DARK)]
+    return pages + [(own_page, "white"), (own_page, "white"), (back_cover, book.dark)]
 
 
 def put_page(fig, number, page, x, y, width, height):
@@ -588,28 +674,28 @@ def put_page(fig, number, page, x, y, width, height):
     return ax
 
 
-def write_book(lang, out, pictures):
-    use(lang)
+def write_book(number, lang, out, pictures):
+    use(lang, number)
     pages = all_pages(pictures)
     assert len(pages) % 2 == 0
-    with PdfPages(out / f"shapes-book{LANGUAGES[lang]}.pdf", metadata={"Title": tr(NAME)}) as pdf:
-        for number, page in enumerate(pages, 1):
+    with PdfPages(out / f"shapes-book{book.end}{LANGUAGES[lang]}.pdf", metadata={"Title": tr(book.name)}) as pdf:
+        for n, page in enumerate(pages, 1):
             fig = plt.figure(figsize=(W / 25.4, H / 25.4))
-            put_page(fig, number, page, 0, 0, W, H)
+            put_page(fig, n, page, 0, 0, W, H)
             pdf.savefig(fig)
             plt.close(fig)
-    return f"shapes-book{LANGUAGES[lang]}.pdf: {len(pages)} pages"
+    return f"shapes-book{book.end}{LANGUAGES[lang]}.pdf: {len(pages)} pages"
 
 
-def write_cover(lang, out, pictures):
-    use(lang)
-    with PdfPages(out / f"shapes-cover{LANGUAGES[lang]}.pdf", metadata={"Title": tr(NAME)}) as pdf:
-        for number, function in ((1, cover), (2, back_cover)):
-            fig = plt.figure(figsize=((W + 2 * BLEED) / 25.4, (H + 2 * BLEED) / 25.4), facecolor=DARK)
-            put_page(fig, number, (function, DARK), BLEED, BLEED, W, H)
+def write_cover(number, lang, out, pictures):
+    use(lang, number)
+    with PdfPages(out / f"shapes-cover{book.end}{LANGUAGES[lang]}.pdf", metadata={"Title": tr(book.name)}) as pdf:
+        for side, function in ((1, cover), (2, back_cover)):
+            fig = plt.figure(figsize=((W + 2 * BLEED) / 25.4, (H + 2 * BLEED) / 25.4), facecolor=book.dark)
+            put_page(fig, side, (function, book.dark), BLEED, BLEED, W, H)
             pdf.savefig(fig)
             plt.close(fig)
-    return f"shapes-cover{LANGUAGES[lang]}.pdf: front and back"
+    return f"shapes-cover{book.end}{LANGUAGES[lang]}.pdf: front and back"
 
 
 def spread(pages, left):
@@ -622,45 +708,58 @@ def spread(pages, left):
     return fig
 
 
-def write_a4(lang, out, pictures):
-    use(lang)
+def write_a4(number, lang, out, pictures):
+    use(lang, number)
     pages = all_pages(pictures)
-    with PdfPages(out / f"shapes-book-a4{LANGUAGES[lang]}.pdf", metadata={"Title": tr(NAME)}) as pdf:
+    with PdfPages(out / f"shapes-book{book.end}-a4{LANGUAGES[lang]}.pdf", metadata={"Title": tr(book.name)}) as pdf:
         for left in range(0, len(pages) + 1, 2):
             fig = spread(pages, left)
             pdf.savefig(fig)
             plt.close(fig)
-    return f"shapes-book-a4{LANGUAGES[lang]}.pdf: {len(pages) // 2 + 1} sheets"
+    return f"shapes-book{book.end}-a4{LANGUAGES[lang]}.pdf: {len(pages) // 2 + 1} sheets"
 
 
-def write_images(lang, out, pictures, lefts):
-    use(lang)
-    (out / f"pages{LANGUAGES[lang]}").mkdir(parents=True, exist_ok=True)
+def write_images(number, lang, out, pictures, lefts):
+    use(lang, number)
+    (out / f"pages{book.end}{LANGUAGES[lang]}").mkdir(parents=True, exist_ok=True)
     pages = all_pages(pictures)
     for left in lefts:
         fig = spread(pages, left)
-        fig.savefig(out / f"pages{LANGUAGES[lang]}" / f"{left:03}.png", dpi=110)
+        fig.savefig(out / f"pages{book.end}{LANGUAGES[lang]}" / f"{left:03}.png", dpi=110)
         plt.close(fig)
-    return f"pages{LANGUAGES[lang]}/: {len(lefts)} images"
+    return f"pages{book.end}{LANGUAGES[lang]}/: {len(lefts)} images"
 
 
 if __name__ == "__main__":
     folder = OUT / "book"
     folder.mkdir(parents=True, exist_ok=True)
-    everything = read_pictures()
+    everything = {n: read_pictures(n) for n in BOOKS}
+    # The second book has no picture of the first: at most one line in common.
+    for p in everything[1]:
+        for q in everything[2]:
+            assert p.title != q.title, p.title
+            same = {(p.ring, w, h, s) for w, h, _, s in p.steps} & {(q.ring, w, h, s) for w, h, _, s in q.steps}
+            assert len(same) <= 1, f"{q.title} is too much like {p.title}"
+    options = [str(n) for n in BOOKS] + list(LANGUAGES)
+    numbers = [n for n in BOOKS if str(n) in sys.argv[1:]] or list(BOOKS)
     langs = [a for a in sys.argv[1:] if a in LANGUAGES] or list(LANGUAGES)
-    titles = [a for a in sys.argv[1:] if a not in LANGUAGES]
+    titles = {a for a in sys.argv[1:] if a not in options}
     if titles:
-        assert set(titles) <= {p.title for p in everything}, titles
-        for lang in langs:
-            print(write_images(lang, folder, everything, [p.page for p in everything if p.title in titles]))
+        assert titles <= {p.title for n in numbers for p in everything[n]}, titles
+        for n in numbers:
+            for lang in langs:
+                if lefts := [p.page for p in everything[n] if p.title in titles]:
+                    print(write_images(n, lang, folder, everything[n], lefts))
         raise SystemExit
-    lefts = list(range(0, FIRST_PAGE + 2 * len(everything) + 3, 2))
-    with ProcessPoolExecutor(5) as pool:
-        jobs = [pool.submit(f, lang, folder, everything) for lang in langs for f in (write_book, write_a4, write_cover)]
-        jobs += [pool.submit(write_images, lang, folder, everything, lefts[i::2]) for lang in langs for i in range(2)]
+    with ProcessPoolExecutor(8) as pool:
+        jobs = []
+        for n in numbers:
+            lefts = list(range(0, FIRST_PAGE + 2 * len(everything[n]) + 3, 2))
+            for lang in langs:
+                jobs += [pool.submit(f, n, lang, folder, everything[n]) for f in (write_book, write_a4, write_cover)]
+                jobs += [pool.submit(write_images, n, lang, folder, everything[n], lefts[i::2]) for i in range(2)]
         for job in jobs:
             print(job.result())
-    for sets in SET_NAMES:
-        print(f"{SET_NAMES[sets]}: {sum(p.sets == sets for p in everything)} pictures")
-    print("stars:", *(f"{n}: {sum(p.stars == n for p in everything)}" for n in (1, 2, 3)))
+    for n in numbers:
+        print(f"book {n}:", *(f"{SET_NAMES[s]}: {sum(p.sets == s for p in everything[n])}," for s in SET_NAMES),
+              "stars:", *(f"{k}: {sum(p.stars == k for p in everything[n])}" for k in (1, 2, 3)))

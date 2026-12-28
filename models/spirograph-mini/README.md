@@ -163,15 +163,26 @@ Design: a wheel must bulge everywhere and be less flat than the tightest bend of
 (wheel sides 42 mm radius, ring corners 46 mm), which is why the shapes are so rounded. Checked
 on the computer: every pair keeps 0.18 mm of clearance, the same as the round set. Not printed yet.
 
-## Shapes book
+## Shapes books
 
-A companion book with 60 pictures to draw, ten per ring, each on two facing A5 pages: the finished
+Two companion books. The first has 60 pictures to draw, ten per ring, each on two facing A5 pages: the finished
 picture at real size on the left; the ring with a little story, the real-size wheels with the
 holes to use, and the steps on the right. How to draw is explained once, on page 4. `book_pictures.py` is the list of pictures, `book_stories.py` has the stories in both languages, `book.py` makes the pages.
 
 In English and Bulgarian, with the same pictures and page numbers: the Bulgarian files end in `-bg`.
 The translation is `book_bulgarian.py`; a text that is missing there stops the build.
 `book.py bg` makes only the Bulgarian book.
+
+The second book (`book2_pictures.py`, `book2_stories.py`, `book2_bulgarian.py`) has 60 other pictures,
+again ten per ring and 15 that need only the first box. Its files are called `shapes-book-2...`, its
+cover is purple. `book.py 2` makes only that one. New in it:
+
+- **Starts further along the ring**: `1+8` in the list is hole 1, starting 8 teeth after the ring's arrow,
+  counted anticlockwise. The page shows it as a **+8** mark on the ring and in the step; page 4 explains it.
+  Turned copies of one line make rosettes the first book doesn't have.
+- Only where the wheel or the ring is round, because there every tooth meets every gap alike. An irregular
+  wheel in an irregular ring was only checked for collisions starting at the arrow, so the build refuses it.
+- The build also stops if a picture has more than one line in common with one of the first book.
 
 | File in `out/book/` | For |
 |------|------|
@@ -186,7 +197,7 @@ The translation is `book_bulgarian.py`; a text that is missing there stops the b
 - Stars: up to 12, up to 16, or more laps in all.
 - Only the wheels with numbered 3 mm holes are used; the chunky wheels' holes have no numbers.
 - The book doesn't fit inside the boxes (A5 is longer than they are).
-- The name on the cover is a placeholder (`NAME` in `book.py`, "Книга на фигурите" in Bulgarian). "Spirograph" is a trademark, so the
+- The name on the cover is a placeholder (`BOOKS` in `book.py`, "Книга на фигурите" in Bulgarian). "Spirograph" is a trademark, so the
   book doesn't use it.
 
 ## Design decisions

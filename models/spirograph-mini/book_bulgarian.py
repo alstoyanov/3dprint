@@ -1,9 +1,12 @@
-"""The shapes book in Bulgarian: every text in book.py and book_pictures.py -> its translation.
+"""The shapes books in Bulgarian: every text in book.py and book_pictures.py -> its translation.
+What only the second book has is in book2_bulgarian.py.
 
 A text that is missing here stops the build, so nothing stays English by accident.
 """
 
 import re
+
+import book2_bulgarian as second
 
 SHAPES = {"round": "кръгло", "oval": "овално", "triangle": "триъгълно", "square": "квадратно", "egg": "яйцевидно"}
 
@@ -141,7 +144,8 @@ TEXTS = {
     "My own pictures": "Моите рисунки", "Name": "Име", "Hole": "Дупка", "Colour": "Цвят",
 }
 
-ALL = {**RINGS, **TITLES, **NOTES, **TEXTS}
+ALL = {**RINGS, **TITLES, **NOTES, **TEXTS, **second.TITLES, **second.NOTES, **second.TEXTS}
+assert len(set(TITLES.values()) | set(second.TITLES.values())) == len(TITLES) + len(second.TITLES), "two pictures with one name"
 
 
 def wheel(name):
@@ -152,7 +156,7 @@ def wheel(name):
 
 # Texts with numbers in them.
 PATTERNS = [
-    (r"(\d+)", lambda m: m[1]),
+    (r"(\+?\d+)", lambda m: m[1]),
     (r"((?:round|oval|triangle|square|egg) \d+)", lambda m: wheel(m[1])),
     (r"(\w+ \d+), big holes", lambda m: wheel(m[1]) + "\nголеми дупки"),
     (r"Wheels?: (\w+ \d+)(?: and (\w+ \d+))?",

@@ -43,9 +43,9 @@ def outline(wheel):
     return M.wheel_outline(wheel[1]) if wheel[0] == "round" else I.wheel_outline(*wheel)
 
 
-def roll(track, w, s):
-    """Centre and turn of a wheel after rolling a distance s."""
-    p, d = track.at(s)
+def roll(track, w, s, start=0):
+    """Centre and turn of a wheel after rolling a distance s, from `start` teeth after the arrow."""
+    p, d = track.at(s + start * M.PITCH)
     q, e = w.at(s)
     f = d - e
     c, n = np.cos(f), np.sin(f)
@@ -92,10 +92,10 @@ def tip(name):
     return len(parts), min(parts), max(parts)
 
 
-def pattern(key, wheel, hole):
+def pattern(key, wheel, hole, start=0):
     t, w = track_of(key), curve(wheel)
     total = math.lcm(t.teeth, w.teeth)
-    c, f = roll(t, w, np.linspace(0, total * M.PITCH, total * 24 + 1))
+    c, f = roll(t, w, np.linspace(0, total * M.PITCH, total * 24 + 1), start)
     _, x, y = hole
     line = np.stack([c[:, 0] + x * np.cos(f) - y * np.sin(f), c[:, 1] + x * np.sin(f) + y * np.cos(f)], -1)
     assert np.linalg.norm(line[0] - line[-1]) < 0.05, "pattern does not close"
