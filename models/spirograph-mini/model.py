@@ -261,29 +261,36 @@ def rib(x_wall, y, side, grow=0.0):
     return affinity.scale(shape.buffer(grow, join_style="mitre"), side, 1, origin=(0, 0))
 
 
-def make_ring(name):
-    t = track(name)
+def ring_plate(opening, engraving):
+    """The square plate every ring is made of. opening: the toothed hole."""
     half = PLATE / 2
-    turned = affinity.rotate(ring_teeth(name), RING_ANGLE, origin=(0, 0))
     outline = box(-half, -half, half, half).buffer(-PLATE_CORNER).buffer(PLATE_CORNER, 16)
     notches = [rib(half + 0.25, y, side, RIB_GAP) for y in RIB_AT for side in (1, -1)]
-    outline = outline.difference(unary_union([turned, *notches]))
+    outline = outline.difference(unary_union([opening, *notches]))
+    return layers(RING_H, outline, engraving=engraving, side_cut=grooves)
+
+
+def grooves(z):
+    """What the board's clips snap into, at height z."""
+    half = PLATE / 2
+    depth = GROOVE_DEPTH - abs(z - GROOVE_Z)
+    if depth <= 0:
+        return Polygon()
+    w = CLIP_W / 2 + 1.0
+    return unary_union([box(half - depth, y - w, half + 1, y + w) for y in CLIP_AT]
+                       + [box(-half - 1, y - w, -half + depth, y + w) for y in CLIP_AT])
+
+
+def make_ring(name):
+    t = track(name)
     x_mark = t.a + WHEEL_ADD + TIP_GAP + 1.2
     marks = [affinity.translate(affinity.scale(arrow(5.0), -1, 1, origin=(0, 0)), x_mark, 0)]
     # The number of teeth in the opposite corner, read from outside the ring.
     label = affinity.rotate(text(str(t.teeth), 7.0), -90, origin=(0, 0))
     marks.append(affinity.translate(label, -(t.a + WHEEL_ADD + TIP_GAP + 7), 0))
-    engraving = affinity.rotate(unary_union(marks), RING_ANGLE, origin=(0, 0))
-
-    def grooves(z):
-        depth = GROOVE_DEPTH - abs(z - GROOVE_Z)
-        if depth <= 0:
-            return Polygon()
-        w = CLIP_W / 2 + 1.0
-        return unary_union([box(half - depth, y - w, half + 1, y + w) for y in CLIP_AT]
-                           + [box(-half - 1, y - w, -half + depth, y + w) for y in CLIP_AT])
-
-    return layers(RING_H, outline, engraving=engraving, side_cut=grooves)
+    opening, engraving = (affinity.rotate(shape, RING_ANGLE, origin=(0, 0))
+                          for shape in (ring_teeth(name), unary_union(marks)))
+    return ring_plate(opening, engraving)
 
 
 def pencil_holes(teeth):
@@ -334,12 +341,17 @@ def most_open(shape, area, obstacles, step=1.0):
 def make_wheel(kind, teeth):
     outline = wheel_outline(teeth)
     r = MODULE * teeth / 2
-    holes = wheel_holes(kind, teeth)
-    open_holes = [circle(hole_d(d) + 2 * countersink(d), x, y) for d, x, y in holes]
     inside = Point(0, 0).buffer(r - WHEEL_DED - 1.2, 32)
     # START mark on the tooth at angle 0.
-    marks = [affinity.translate(arrow(), r - WHEEL_DED + 1.2, 0)]
-    if kind == "pencil":  # number the holes, each number on the side of the hole with most room
+    start = affinity.translate(arrow(), r - WHEEL_DED + 1.2, 0)
+    return finish_wheel(outline, wheel_holes(kind, teeth), inside, start, teeth, kind == "pencil")
+
+
+def finish_wheel(outline, holes, inside, start, teeth, numbered):
+    """Holes, hole numbers and the tooth count. inside: where engravings may go."""
+    open_holes = [circle(hole_d(d) + 2 * countersink(d), x, y) for d, x, y in holes]
+    marks = [start]
+    if numbered:  # number the holes, each number on the side of the hole with most room
         for i, (d, x, y) in enumerate(holes, start=1):
             number = text(str(i), p2s.MIN_EMBOSS_TEXT)
             others = unary_union(open_holes + marks)
@@ -359,7 +371,7 @@ def make_wheel(kind, teeth):
         if label is not None and room >= 1.0:
             break
     else:
-        raise ValueError(f"no room for the label on the {kind} {teeth} wheel")
+        raise ValueError(f"no room for the label on the {teeth} wheel")
     marks.append(label)
     return layers(WHEEL_H, outline, holes, unary_union(marks))
 

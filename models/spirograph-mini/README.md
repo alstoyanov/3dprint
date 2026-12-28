@@ -117,12 +117,55 @@ hole is to the edge, the closer that gets to a straight line.
 
 `out/patterns.png` shows all 24 combinations.
 
+## Irregular add-on
+
+Wheels and rings that aren't round, with a second box that clicks on top of the first one.
+Source: `irregular.py`; checks and pictures: `irregular_preview.py`. Everything is in `out/irregular/`.
+
+| File in `out/irregular/` | What it is | Time (with startup) | Weight |
+|------|------|------|------|
+| `plate-wheels.gcode.3mf` | all eight wheels: oval, rounded triangle, rounded square and egg, each with 30 and 40 teeth; 3 mm holes | 1h 49m (1h 56m) | 38 g |
+| `plate-eggs.gcode.3mf` | only the two eggs, if the other six are already printed | 27m (34m) | 9 g |
+| `ring-square-96.gcode.3mf` | rounded square ring | 48m (55m) | 27 g |
+| `ring-triangle-90.gcode.3mf` | rounded triangle ring | 51m (58m) | 32 g |
+| `ring-peanut-96.gcode.3mf` | peanut ring, diagonal in its plate | 52m (59m) | 32 g |
+| `case-box-2.gcode.3mf` | second box, 174 × 166 × 23 mm | 2h 32m (2h 39m) | 114 g |
+| `case-board.gcode.3mf` | lid of the second box: the same board as the first box's, printed again | 1h 10m (1h 17m) | 58 g |
+
+- **Compatible:** the new wheels fit all six rings, and the new rings click into the board and take
+  all the round wheels. One exception: chunky wheel 60 doesn't pass the peanut's waist ("max 52").
+- **Stacking:** the second box's foot is shaped like a ring plate. Take the ring out of the first
+  board and press the foot in until it clicks. Stacked and closed: 45 mm high. Only the four clips
+  hold the boxes together, so **carry the stack by the lower box**.
+- **Packing:** wheels in pairs in the pocket of their shape, 30 below 40. Three rings on top. The
+  fourth, displaced from the first board, clicks into the second board.
+- **Two boards:** two children can draw at the same time.
+- **Holes:** 1 is furthest out, the highest number is the centre. In these wheels the direction of
+  a hole matters as well, and even the centre draws a pattern.
+- **Same teeth, other shape:** round, oval, triangle, square and egg wheels with 30 teeth make the
+  same number of points. Only the shape of the loops changes.
+- **For the 4-year-old:** a 30 wheel in the triangle ring closes after a single lap, with 3 points.
+
+| Wheel | Square 96 | Triangle 90 | Peanut 96 |
+|-------|-----------|-------------|-----------|
+| 30 | 16 points (5 laps) | 3 (1) | 16 (5) |
+| 40 | 12 (5) | 9 (4) | 12 (5) |
+
+Print without supports, like the rest. Under the second box are six bridges, 13 mm wide, above the notches
+for the board's ribs; they may sag a little, but nothing touches them.
+
+Design: a wheel must bulge everywhere and be less flat than the tightest bend of any ring
+(wheel sides 42 mm radius, ring corners 46 mm), which is why the shapes are so rounded. Checked
+on the computer: every pair keeps 0.18 mm of clearance, the same as the round set. Not printed yet.
+
 ## Design decisions
 
 - 2026-12-26: made because the A4 version was too big (user).
 - Same tooth counts as the A4 version, teeth module 1.4 instead of 2 (4.4 mm apart). Wheels
   and rings are 1 mm thinner (3 and 4 mm). The holes keep their size because the pens do, so
   each wheel has fewer of them.
+- 2026-12-28: irregular add-on with its own box that clicks onto the first (user). The egg was
+  added afterwards, in a fourth pocket (user); a box printed before that has only three.
 - The ring teeth are cut by rolling all the wheels round the inside, so the oval works
   with the same wheels. Side play is 0.4 mm along the pitch line (`BACKLASH`).
 - The clips push down as well as in, so the ring presses on the paper. The clip grooves and

@@ -122,6 +122,18 @@ def scoops():
     return found
 
 
+def rails(h):
+    """What holds the board, at height h above the shelf it slides on: rails, stop, ridge."""
+    rail = box(BOARD_X + TONGUE - h + RAIL_GAP * math.sqrt(2), BOX_FRONT, RAIL_X, BOX_BACK)
+    shape = both_sides(rail)
+    if h < STOP_H:
+        shape = shape.union(box(-RAIL_X, BOARD_Y + 0.3, RAIL_X, BOX_BACK))
+    if h < RIDGE_H:
+        w = 0.3 + RIDGE_H - h
+        shape = shape.union(both_sides(box(RIDGE_X[0], RIDGE_Y - w, RIDGE_X[1], RIDGE_Y + w)))
+    return shape
+
+
 def make_box():
     fingers = scoops()
     upper, lower, labels = [], [], []
@@ -145,15 +157,7 @@ def make_box():
             return body.difference((lower if z < STEP_Z else upper).union(fingers))
         if z < SHELF_Z:
             return body.difference(inside.union(notch))
-        h = z - SHELF_Z
-        rail = box(BOARD_X + TONGUE - h + RAIL_GAP * math.sqrt(2), BOX_FRONT, RAIL_X, BOX_BACK)
-        shape = both_sides(rail)
-        if h < STOP_H:
-            shape = shape.union(box(-RAIL_X, BOARD_Y + 0.3, RAIL_X, BOX_BACK))
-        if h < RIDGE_H:
-            w = 0.3 + RIDGE_H - h
-            shape = shape.union(both_sides(box(RIDGE_X[0], RIDGE_Y - w, RIDGE_X[1], RIDGE_Y + w)))
-        return shape.intersection(body)
+        return rails(z - SHELF_Z).intersection(body)
 
     return build(SHELF_Z + TONGUE, at)
 
