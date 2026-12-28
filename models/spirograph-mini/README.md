@@ -163,6 +163,32 @@ Design: a wheel must bulge everywhere and be less flat than the tightest bend of
 (wheel sides 42 mm radius, ring corners 46 mm), which is why the shapes are so rounded. Checked
 on the computer: every pair keeps 0.18 mm of clearance, the same as the round set. Not printed yet.
 
+## Shapes book
+
+A companion book with 60 pictures to draw, ten per ring, each on two facing A5 pages: the finished
+picture at real size on the left; the ring with a little story, the real-size wheels with the
+holes to use, and the steps on the right. How to draw is explained once, on page 4. `book_pictures.py` is the list of pictures, `book_stories.py` has the stories in both languages, `book.py` makes the pages.
+
+In English and Bulgarian, with the same pictures and page numbers: the Bulgarian files end in `-bg`.
+The translation is `book_bulgarian.py`; a text that is missing there stops the build.
+`book.py bg` makes only the Bulgarian book.
+
+| File in `out/book/` | For |
+|------|------|
+| `shapes-book.pdf` | 130 single A5 pages in reading order: print on both sides, wire-bind on the left |
+| `shapes-cover.pdf` | front and back cover on card, with 3 mm bleed |
+| `shapes-book-a4.pdf` | A4 landscape sheets with two facing pages each, for printing at home and folding |
+
+- **Print at 100 % / actual size**, not "fit to page", or wheels and pictures aren't at real size.
+- Pictures marked **SET 1** need only the first box: 15 of the 60, five for each of its three rings.
+  The other five of each of those rings use irregular wheels. The mark is worked out from the ring
+  and the wheels, not typed in.
+- Stars: up to 12, up to 16, or more laps in all.
+- Only the wheels with numbered 3 mm holes are used; the chunky wheels' holes have no numbers.
+- The book doesn't fit inside the boxes (A5 is longer than they are).
+- The name on the cover is a placeholder (`NAME` in `book.py`, "Книга на фигурите" in Bulgarian). "Spirograph" is a trademark, so the
+  book doesn't use it.
+
 ## Design decisions
 
 - 2026-12-26: made because the A4 version was too big (user).
