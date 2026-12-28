@@ -35,6 +35,7 @@ BLADE = 1.7                  # spring clip: part of the wall, cut free from the 
 BLADE_SPAN = 60.0
 SLIT = 0.8
 BUMP = 0.8                   # sticks in 0.55 mm past the ring plate's edge
+BUMP_UNDER = 1.0             # slope of its under side: mm out per mm up (2 = flatter, holds harder)
 BUMP_Z = FLOOR + 2.0         # ring grooves sit a little higher, so the clips press down
 TONGUE = 3.0                 # 45 degree tongue along both sides, for the box's rails
 GRIP_W, GRIP_D = 50.0, 13.0  # notch to push the ring up from below
@@ -76,7 +77,9 @@ def build(height, at):
     return M.stack(round(height / LAYER), lambda i: at((i + 0.5) * LAYER))
 
 
-def make_board():
+def make_board(bump_z=BUMP_Z, under=BUMP_UNDER, label=None):
+    """label: a letter engraved beside a clip, for test pieces."""
+    letter = affinity.translate(M.text(label, 8.0), IN - 10, M.CLIP_AT[1]) if label else None
     clips = [(y - BLADE_SPAN / 2, y + BLADE_SPAN / 2) for y in M.CLIP_AT]
     beside = unary_union([box(IN + BLADE, a, BOARD_X + TONGUE + 1, b) for a, b in clips])
     slits = unary_union([box(IN - SLIT, a, IN, b) for a, b in clips])
@@ -91,7 +94,7 @@ def make_board():
         side = wall
         if z < TONGUE:
             side = side.union(box(IN, -BOARD_Y, BOARD_X + TONGUE - max(z, 2 * M.CHAMFER - z), BOARD_Y))
-        bump = BUMP - abs(z - BUMP_Z)
+        bump = BUMP - ((bump_z - z) * under if z < bump_z else z - bump_z)
         if bump > 0:
             side = side.union(unary_union([box(IN - bump, y - M.CLIP_W / 2, IN + 0.1, y + M.CLIP_W / 2)
                                            for y in M.CLIP_AT]))
@@ -102,6 +105,8 @@ def make_board():
             shape = both_sides(side)
         frame = rounded(-BOARD_X - TONGUE, -BOARD_Y + edge, BOARD_X + TONGUE, BOARD_Y - edge, 1.5)
         shape = shape.intersection(frame)
+        if letter is not None and FLOOR - M.ENGRAVE < z < FLOOR:
+            shape = shape.difference(letter)
         return shape.difference(ridge_slots) if z < RIDGE_H + 0.2 else shape
 
     return build(BOARD_H, at)
@@ -184,4 +189,20 @@ def make_test(parts):
     for p in pieces:
         p.apply_translation(-p.bounds[0] + (x, 0, 0))
         x = p.bounds[1][0] + 6
+    return trimesh.util.concatenate(pieces)
+
+
+# Clips to try. A is the board's own clip. B sits 0.2 mm higher, so it relaxes completely
+# once the ring is down instead of still pushing on it. C is B with a flatter under side.
+CLIP_TESTS = {"B": (BUMP_Z + 0.2, 1.0), "C": (BUMP_Z + 0.2, 2.0)}
+
+
+def make_clip_test():
+    """Edges of the board with other clips, for the ring corner of an earlier case test."""
+    pieces, x = [], 0.0
+    for label, (bump_z, under) in CLIP_TESTS.items():
+        p = piece(make_board(bump_z, under, label), (88, 14, -1), (130, 120, 50))
+        p.apply_translation(-p.bounds[0] + (x, 0, 0))
+        x = p.bounds[1][0] + 6
+        pieces.append(p)
     return trimesh.util.concatenate(pieces)

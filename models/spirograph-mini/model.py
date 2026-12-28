@@ -74,9 +74,9 @@ HOLE_WALL = 2.4              # between holes
 
 # --- Pen holes (what goes in; try them with the pen gauge first) -----------------
 PENCIL_D = 3.0               # sharpened pencil, ballpoint, gel pen
+PEN_D = 4.0                  # thicker pens that don't fit the pencil holes
 MARKER_D = 7.0               # nose of a washable marker
 CRAYON_D = 9.0               # normal crayon, 8 mm
-CHUNKY_D = 12.0              # chunky crayon, about 11 mm
 PENCIL_STEP = 3.0            # each pencil hole is this much nearer the centre
 GAUGE = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
 
@@ -305,10 +305,10 @@ def pencil_holes(teeth):
 
 
 def chunky_holes(teeth):
-    """Three rows from the edge to the middle: marker, crayon, chunky crayon."""
+    """Three rows from the edge to the middle: marker, crayon, thick pen."""
     edge = MODULE * teeth / 2 - WHEEL_DED - EDGE_WALL
     holes = []
-    for d, deg in ((MARKER_D, 60), (CRAYON_D, 180), (CHUNKY_D, 300)):
+    for d, deg in ((MARKER_D, 60), (CRAYON_D, 180), (PEN_D, 300)):
         a, r = math.radians(deg), edge - hole_d(d) / 2
         while r >= 8.0 and all(math.dist((r * math.cos(a), r * math.sin(a)), (x, y))
                                  >= (hole_d(d) + hole_d(e)) / 2 + HOLE_WALL + countersink(e) for e, x, y in holes if e != d):
@@ -450,6 +450,7 @@ if __name__ == "__main__":
                                           [m for name, m in parts.items() if name.startswith("wheel-")])}
     import case
     plates["case-test"] = case.make_test(parts)
+    plates["clip-test"] = case.make_clip_test()
     export(plates, __file__, render=False)
     if "--slice" in sys.argv:
         from printkit.slice import slice_to_3mf

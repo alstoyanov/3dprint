@@ -1,6 +1,6 @@
 # Spirograph mini
 
-**Status:** ready for the pen gauge and case test prints · started 2026-12-26
+**Status:** test print · full set being printed with the original clip (A) · started 2026-12-26
 <!-- idea → designing → test print → done -->
 
 **Source:** parametric, `model.py` (rings, wheels) and `case.py` (box, board); `preview.py` rolls
@@ -24,7 +24,7 @@ none of the parts are interchangeable. Everything packs into one flat case,
 | `case-box` | 174 × 166 × 19 mm | pockets for all the wheels, room for two rings on top |
 | `case-board` | 166 × 163 × 6 mm | drawing board and sliding lid, holds one ring |
 | `wheel-pencil-24, 30, 36, 40, 45, 52` | 36–76 mm | spiral of small numbered holes; 1 is nearest the edge |
-| `wheel-chunky-24, 36, 48, 60` | 36–87 mm | rows of big holes: marker, crayon, chunky crayon (24 has no chunky crayon hole) |
+| `wheel-chunky-24, 36, 48, 60` | 36–87 mm | three rows of holes: 4 mm (thick pen), 7 mm (marker), 9 mm (crayon) |
 | `case-test` | 76 × 76 mm | one clip, one ring corner and one rail end, to test the fits |
 | `pen-gauge` | 125 × 47 mm | hole sizes 3–14 mm, to try your pens |
 
@@ -37,9 +37,9 @@ The pens have **not been measured**; these are assumed sizes.
 | Hole | Size | Meant for | In `model.py` |
 |------|------|-----------|---------------|
 | pencil | 3 mm | sharpened pencil, ballpoint, gel pen | `PENCIL_D` |
+| thick pen | 4 mm | pens too thick for the pencil holes | `PEN_D` |
 | marker | 7 mm, wide countersink | nose of a washable marker | `MARKER_D` |
 | crayon | 9 mm | normal 8 mm crayon | `CRAYON_D` |
-| chunky | 12 mm | chunky crayon, about 11 mm | `CHUNKY_D` |
 
 Paper: A5, 148 mm wide between guides 149 mm apart, short edge first. It sticks out about
 24 mm at the front and back. The patterns are at most about 125 mm across (oval: about
@@ -55,10 +55,15 @@ table above, change the size in `model.py` and run `python models/spirograph-min
 ring corner down onto the board piece: it should rest on the clip, then click down flat. Slide
 the board piece's edge into the rail piece: it should run easily and not lift out.
 
+The test has a wall on one side only, so hold the ring corner against the clip. The real board
+has clips on both sides that push against each other. `clip-test` has two
+other clips, marked B and C, to try with the ring corner of an earlier test: B relaxes completely
+once the ring is down, C is the same with a flatter under side that holds harder.
+
 | Result | Change in `case.py` |
 |--------|---------------------|
 | Click too hard | `BUMP` 0.8 → 0.6 |
-| Doesn't click or hold | `BUMP` 0.8 → 1.0 |
+| Doesn't click or hold | try `clip-test`, then set `BUMP_Z` and `BUMP_UNDER` to the better clip |
 | Rail too tight | `RAIL_GAP` 0.3 → 0.4 |
 | Lid won't click shut, or slides open (only seen on the real box) | `RIDGE_H` 0.8 → 0.6 or 1.0 |
 
@@ -164,6 +169,11 @@ on the computer: every pair keeps 0.18 mm of clearance, the same as the round se
 - Same tooth counts as the A4 version, teeth module 1.4 instead of 2 (4.4 mm apart). Wheels
   and rings are 1 mm thinner (3 and 4 mm). The holes keep their size because the pens do, so
   each wheel has fewer of them.
+- 2026-12-27: after trying the pen gauge, the chunky wheels got 4, 7 and 9 mm holes instead of
+  7, 9 and 12 mm (user). Only the wheels changed; rings, box and board are the same.
+- 2026-12-27, case test (user): the rail fits very well; the click didn't always
+  catch and sometimes let go. Clips
+  sticking in 1.0 mm with a gentler slope on top clicked worse (user), so back to 0.8 mm at 45°.
 - 2026-12-28: irregular add-on with its own box that clicks onto the first (user). The egg was
   added afterwards, in a fourth pocket (user); a box printed before that has only three.
 - The ring teeth are cut by rolling all the wheels round the inside, so the oval works
@@ -193,15 +203,18 @@ on the computer: every pair keeps 0.18 mm of clearance, the same as the round se
 |------|---------------------|--------|
 | `pen-gauge.gcode.3mf` | 24m (31m) | 13 g |
 | `case-test.gcode.3mf` | 17m (24m) | 11 g |
+| `clip-test.gcode.3mf` | 8m (15m) | 5 g |
 | `case-box.gcode.3mf` | 2h 18m (2h 25m) | 104 g |
 | `case-board.gcode.3mf` | 1h 9m (1h 17m) | 58 g |
 | `ring-round-72.gcode.3mf` | 58m (1h 5m) | 42 g |
 | `ring-round-96.gcode.3mf` | 46m (53m) | 27 g |
 | `ring-oval-100.gcode.3mf` | 45m (52m) | 25 g |
-| `plate-wheels.gcode.3mf` (all 10 wheels) | 2h 22m (2h 29m) | 62 g |
+| `plate-wheels.gcode.3mf` (all 10 wheels) | 2h 25m (2h 32m) | 63 g |
 
 ## Print log
 
 | Date | Version | Result | Notes |
 |------|---------|--------|-------|
-|      |         |        |       |
+| 2026-12-27 | pen gauge | used to choose the holes | chunky wheels changed to 4, 7 and 9 mm |
+| 2026-12-27 | case test, clip A | rail fits very well; click holds, but not always on the first try and sometimes lets go | the test has a wall on one side only |
+| 2026-12-27 | clip sticking in 1.0 mm, gentler slope | clicks worse than clip A | back to clip A; user prints the real parts without testing clips B and C |

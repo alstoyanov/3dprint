@@ -22,7 +22,7 @@ Everything packs into one flat case, 236 × 228 × 27 mm. The lid is the drawing
 | `case-box` | 236 × 228 × 23 mm | pockets for all the wheels, room for two rings on top |
 | `case-board` | 228 × 225 × 7 mm | drawing board and sliding lid, holds one ring |
 | `wheel-pencil-24, 30, 36, 40, 45, 52` | 52–108 mm | spiral of small numbered holes; 1 is nearest the edge |
-| `wheel-chunky-24, 36, 48, 60` | 52–124 mm | three rows of big holes: marker, crayon, chunky crayon |
+| `wheel-chunky-24, 36, 48, 60` | 52–124 mm | three rows of holes: 4 mm (thick pen), 7 mm (marker), 9 mm (crayon) |
 | `case-test` | 76 × 99 mm | one clip, one ring corner and one rail end, to test the fits |
 | `pen-gauge` | 125 × 47 mm | hole sizes 3–14 mm, to try your pens |
 
@@ -35,9 +35,9 @@ The pens have **not been measured**; these are assumed sizes.
 | Hole | Size | Meant for | In `model.py` |
 |------|------|-----------|---------------|
 | pencil | 3 mm | sharpened pencil, ballpoint, gel pen | `PENCIL_D` |
+| thick pen | 4 mm | pens too thick for the pencil holes | `PEN_D` |
 | marker | 7 mm, wide countersink | nose of a washable marker | `MARKER_D` |
 | crayon | 9 mm | normal 8 mm crayon | `CRAYON_D` |
-| chunky | 12 mm | chunky crayon, about 11 mm | `CHUNKY_D` |
 
 Paper: A4, 210 mm wide between guides 211 mm apart. It sticks out about 35 mm at the front
 and back. The patterns are at most about 180 mm across (oval: about 212 × 160 mm, diagonal).
@@ -52,10 +52,15 @@ table above, change the size in `model.py` and run `python models/spirograph/mod
 ring corner down onto the board piece: it should rest on the clip, then click down flat. Slide
 the board piece's edge into the rail piece: it should run easily and not lift out.
 
+The test has a wall on one side only, so hold the ring corner against the clip. The real board
+has clips on both sides that push against each other. `clip-test` has two
+other clips, marked B and C, to try with the ring corner of an earlier test: B relaxes completely
+once the ring is down, C is the same with a flatter under side that holds harder.
+
 | Result | Change in `case.py` |
 |--------|---------------------|
 | Click too hard | `BUMP` 0.8 → 0.6 |
-| Doesn't click or hold | `BUMP` 0.8 → 1.0 |
+| Doesn't click or hold | try `clip-test`, then set `BUMP_Z` and `BUMP_UNDER` to the better clip |
 | Rail too tight | `RAIL_GAP` 0.3 → 0.4 |
 | Lid won't click shut, or slides open (only seen on the real box) | `RIDGE_H` 0.8 → 0.6 or 1.0 |
 
@@ -118,6 +123,11 @@ hole is to the edge, the closer that gets to a straight line.
 
 - 2026-12-26: teeth are module 2 (6.3 mm apart), much bigger than on the original toy, so
   they print well and don't slip easily.
+- 2026-12-27: after trying the pen gauge, the chunky wheels got 4, 7 and 9 mm holes instead of
+  7, 9 and 12 mm (user). Only the wheels changed; rings, box and board are the same.
+- 2026-12-27, case test of the mini version (user): the rail fits very well; the click didn't always
+  catch and sometimes let go. Clips
+  sticking in 1.0 mm with a gentler slope on top clicked worse (user), so back to 0.8 mm at 45°.
 - The ring teeth are cut by rolling all the wheels round the inside, so the oval works
   with the same wheels. Side play is 0.4 mm along the pitch line (`BACKLASH`).
 - v2: the rings became equal square plates so they stack and clip into one board. The first
@@ -147,12 +157,13 @@ hole is to the edge, the closer that gets to a straight line.
 |------|---------------------|--------|
 | `pen-gauge.gcode.3mf` | 27m (34m) | 14 g |
 | `case-test.gcode.3mf` | 23m (30m) | 15 g |
+| `clip-test.gcode.3mf` | 10m (17m) | 6 g |
 | `case-box.gcode.3mf` | 3h 57m (4h 4m) | 194 g |
 | `case-board.gcode.3mf` | 2h 9m (2h 16m) | 112 g |
 | `ring-round-72.gcode.3mf` | 1h 49m (1h 56m) | 87 g |
 | `ring-round-96.gcode.3mf` | 1h 22m (1h 29m) | 53 g |
 | `ring-oval-100.gcode.3mf` | 1h 18m (1h 25m) | 49 g |
-| `plate-chunky-wheels.gcode.3mf` (4 wheels) | 1h 49m (1h 56m) | 62 g |
+| `plate-chunky-wheels.gcode.3mf` (4 wheels) | 1h 53m (2h) | 64 g |
 | `plate-pencil-wheels.gcode.3mf` (6 wheels) | 2h 29m (2h 36m) | 79 g |
 
 ## Print log
